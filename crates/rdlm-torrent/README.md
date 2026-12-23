@@ -9,8 +9,7 @@ Hasil berlaku untuk sesi aplikasi ini. Bila hasil lengkap, **Buka file** aktif;
 file yang terdeteksi berubah kemudian harus diperiksa ulang sebelum dibuka.
 
 CLI, RPC, dan REST menerima sumber untuk ditinjau di GUI. Native host, ekstensi,
-asosiasi `.torrent`/`magnet:`, dan DHT belum tersedia untuk Torrent. Lihat
-[catatan handoff](HANDOFF.md) untuk hasil pengujian per versi dan batasnya.
+asosiasi `.torrent`/`magnet:`, dan DHT belum tersedia untuk Torrent.
 
 ## Review sebelum jaringan
 
