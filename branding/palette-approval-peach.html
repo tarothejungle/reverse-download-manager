@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RDLM: preview approval dialog #FCB07E</title>
+<style>
+@font-face{font-family:Nunito;src:url('fonts/NunitoSans.ttf') format('truetype');font-weight:200 900;font-display:swap}
+body{margin:0;font:14px/1.5 Nunito,'Segoe UI',sans-serif;background:#dcd7cf;color:#3b2a18;min-height:100vh}
+.caption{max-width:760px;margin:0 auto;padding:14px 16px;font-size:13px}
+.caption p{margin:4px 0}
+.stage{display:flex;justify-content:center;padding:6px 16px 28px}
+/* Approval mandiri #FCB07E. Struktur mengikuti confirm.html + confirm.css + clay.css (body.approval). */
+.approval{width:680px;max-width:100%;display:flex;flex-direction:column;background:var(--canvas);color:var(--ink);border-radius:12px;overflow:hidden;
+  --canvas:#f8efe6;--card:#fdf9f3;--input:#f3e7d9;--line:#85705a;--muted:#6d5943;
+  --accent:#fcb07e;--on-accent:#2f1c07;--danger:#9c293d;--ink:#3b2a18;--focus:#9e4f08;--shadow:#dcc9b6;--shine:#fff}
+.approval[data-theme=dark]{color-scheme:dark;
+  --canvas:#2a1b0f;--card:#3b2817;--input:#201409;--line:#b49c82;--muted:#e2cfb9;
+  --accent:#fcb07e;--on-accent:#2f1c07;--danger:#ffb3c0;--ink:#fdf6ed;--focus:#ffd3a8;--shadow:#1a1007;--shine:#45301c}
+*{box-sizing:border-box}
+button,input,select{font:inherit}
+button{border-radius:11px;background:var(--accent);color:var(--on-accent);min-height:44px;box-shadow:inset 0 2px 2px #ffffff25,0 3px 5px #0002;cursor:pointer;border:1px solid var(--accent)}
+button:hover:not(:disabled){filter:brightness(.93)}
+button:active:not(:disabled){transform:translateY(1px)}
+button.secondary{background:var(--card);color:var(--ink);border:1px solid var(--line);box-shadow:none}
+button.quiet{background:var(--card);color:var(--danger);box-shadow:none;border:1px solid var(--line)}
+button:disabled{opacity:.5;cursor:not-allowed}
+:where(button,input,select,summary):focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+input:not([type=checkbox]),select{border-radius:10px;background:var(--input);color:var(--ink);border:1px solid var(--line);min-height:44px}
+.approval>header{flex-shrink:0;padding:10px 18px;display:flex;align-items:center;gap:12px}
+header b{color:#9e4f08;font-size:20px}
+.approval[data-theme=dark] header b{color:#fcb07e}
+header img{border-radius:8px}
+header span{font-size:13px;color:var(--muted)}
+.approval main{padding:14px 18px;overflow:auto}
+h1{font-size:21px;margin:0 0 4px}
+.lead{margin:0 0 16px;color:var(--muted)}
+.file{padding:12px;background:var(--card);border-radius:16px;box-shadow:5px 6px 12px var(--shadow),-3px -3px 10px var(--shine)}
+#size{display:block;color:var(--muted);font-size:12px;margin-bottom:10px}
+label{display:block;font-size:12px;font-weight:700;margin:0 0 6px}
+input:not([type=checkbox]),select{width:100%;padding:10px;margin-bottom:4px}
+#source{font-size:12px;color:var(--muted);overflow-wrap:anywhere;margin:8px 0 0}
+#url{overflow-wrap:anywhere;font-size:12px;max-height:90px;overflow:auto}
+summary{cursor:pointer;min-height:44px;display:list-item;align-content:center;font-size:12px;font-weight:750}
+.note{font-size:12px;color:var(--muted);margin:10px 0 0}
+.advanced{margin-top:10px}
+.advanced[open]{padding-bottom:8px}
+label:has(input[type=checkbox]),input[type=checkbox],select{cursor:pointer}
+#replace-warning{color:var(--danger);margin-top:10px;display:flex;gap:8px;align-items:flex-start;font-weight:700}
+.approval-bottom{padding:10px 18px;background:var(--canvas);border-top:1px solid var(--line);flex-shrink:0}
+.actions{display:flex;gap:6px;flex-wrap:wrap;margin:0}
+.actions button{padding:10px;font-size:12px;flex:1 1 140px}
+#status{margin:6px 0;font-size:12px;color:var(--muted);overflow-wrap:anywhere;min-height:20px}
+footer{font-size:12px;color:var(--muted);padding-top:6px;margin-top:6px}
+.notes{max-width:760px;margin:0 auto;padding:0 16px 22px;font-size:12px;color:#6d5943}
+.notes summary{cursor:pointer;font-weight:700}
+.notes ul{margin:8px 0 0}
+</style></head>
+<body>
+<div class="caption">
+  <p><strong>Preview approval dialog · #FCB07E.</strong> Struktur, ukuran dan teks mengikuti confirm.html asli; warna diganti peach mandiri. Data contoh.</p>
+</div>
+<div class="stage">
+<section class="approval" id="approval" data-theme="light" aria-label="Simulasi approval dialog RDLM">
+  <header><img src="rdlm-icon.png" width="30" height="30" alt=""><b>RDLM</b><span>Persetujuan unduhan</span></header>
+  <main>
+    <h1>Tambah unduhan</h1><p class="lead">Contoh unduhan Chrome siap disetujui.</p>
+    <div class="file"><span id="size">212 MiB · contoh-situs.id</span><label for="name">Nama file</label><input id="name" value="panduan-tim.pdf" maxlength="240"><p id="source">Sumber: halaman unduhan contoh.</p><details><summary>URL sumber · mungkin berisi token pribadi</summary><p id="url">https://contoh-situs.id/files/panduan-tim.pdf?token=CONTOH</p></details></div>
+    <p class="note">Klik Unduh lewat RDLM mengizinkan sesi browser HTTPS untuk host tujuan. Chrome meminta izin cookie bila perlu; sesi tidak disimpan ke disk.</p>
+    <details class="advanced"><summary>Opsi lanjutan</summary>
+      <label for="conflict">Jika tujuan sudah ada</label><select id="conflict"><option value="numbered">Simpan salinan bernomor · file lama tetap utuh</option><option value="reject">Jangan tambahkan jika sudah ada</option><option value="replace">Hapus file dan progres lama, unduh ulang</option></select>
+      <label id="replace-warning" hidden><input id="replace-confirmed" type="checkbox"> Saya setuju menghapus file dan progres lama. Tidak dapat dibatalkan.</label>
+      <p class="note">Salinan bernomor menjaga file lama. Penggantian file memerlukan persetujuan terpisah.</p>
+    </details>
+  </main>
+  <div class="approval-bottom"><div class="actions"><button id="accept">Unduh lewat RDLM</button><button id="chrome" class="secondary">Lanjut di Chrome</button><button id="cancel" class="quiet">Batalkan unduhan</button></div>
+  <p id="status" role="status"></p><footer>Folder tujuan mengikuti pengaturan RDLM. Menutup jendela atau melewati 5 menit melanjutkan di Chrome, kecuali kiriman sudah diterima RDLM.</footer>
+  </div>
+</section>
+</div>
+<div class="notes"><details><summary>Arah desain dan pemeriksaan preview</summary>
+<ul><li>Palet peach mandiri, sama dengan desktop 02 dan popup: aksi utama #FCB07E dengan teks #2f1c07, kartu krem, merah semantik hanya untuk gagal/batal.</li><li>Header RDLM memakai #9e4f08 di tema terang dan #FCB07E di gelap agar tetap terbaca di kedua kanvas.</li><li>Alasan penuh: konflik penggantian menuntut centang persetujuan, seperti confirm.js asli.</li><li>Mockup simulasi: tidak mengirim persetujuan ke RDLM asli.</li></ul>
+</details></div>
+<script>
+const approval=document.getElementById('approval');
+const status=document.getElementById('status');
+const conflict=document.getElementById('conflict');
+const warning=document.getElementById('replace-warning');
+const accept=document.getElementById('accept');
+const sync=()=>{accept.disabled=conflict.value==='replace'&&!document.getElementById('replace-confirmed').checked};
+conflict.onchange=()=>{warning.hidden=conflict.value!=='replace';sync()};
+document.getElementById('replace-confirmed').onchange=sync;
+accept.onclick=()=>{status.textContent='Disetujui (simulasi). Unduhan masuk antrean RDLM.'};
+document.getElementById('chrome').onclick=()=>{status.textContent='Melanjutkan di Chrome (simulasi). Persetujuan ditutup.'};
+document.getElementById('cancel').onclick=()=>{status.textContent='Dibatalkan (simulasi). Unduhan dilanjutkan di Chrome.'};
+</script>
+</body></html>

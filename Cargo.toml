@@ -1,0 +1,42 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/rdlm-storage",
+    "crates/rdlm-core",
+    "crates/rdlm-torrent",
+    "crates/rdlm-server",
+    "crates/rdlm-gui",
+]
+
+[patch.crates-io]
+eframe = { path = "vendor/eframe" }
+
+[workspace.package]
+version = "0.2.55"
+edition = "2021"
+license = "Apache-2.0"
+
+[workspace.dependencies]
+rdlm-storage = { path = "crates/rdlm-storage" }
+rdlm-core = { path = "crates/rdlm-core" }
+rdlm-server = { path = "crates/rdlm-server" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+url = "2"
+thiserror = "2"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "io-util", "io-std", "fs", "time", "sync", "net", "signal", "process"] }
+tokio-util = { version = "0.7", features = ["rt"] }
+reqwest = { version = "0.12", default-features = false, features = ["http2", "charset", "rustls-tls-webpki-roots"] }
+# compression features intentionally OFF: range downloads must receive
+# identity-encoded bodies so Content-Length / Content-Range math stays valid.
+# TLS enabled via rustls: real-world downloads need https; rustls does not alter the identity/Content-Length guarantees.
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_Storage_FileSystem",
+    "Win32_System_IO",
+] }
+
+[profile.release]
+lto = "thin"
+opt-level = "s"
+strip = "symbols"

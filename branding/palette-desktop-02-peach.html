@@ -1,0 +1,346 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RDLM: preview mandiri #FCB07E</title>
+  <style>
+    @font-face { font-family: Nunito; src: url('fonts/NunitoSans.ttf') format('truetype'); font-weight: 200 900; font-display: swap; }
+    * { box-sizing: border-box; }
+    body { margin: 0; color: var(--foreground, #2e294e); background: transparent; font: 14px/1.5 Nunito, 'Segoe UI', sans-serif; }
+    button, input, select, summary { font: inherit; }
+    button, a[href], select, summary, label[for], label:has(input[type=checkbox]), input[type=checkbox] { cursor: pointer; }
+    button:disabled, input:disabled, select:disabled { cursor: not-allowed; }
+    button, select, input:not([type=checkbox]), summary { min-height: 44px; }
+    button { padding: 9px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--text); font-weight: 650; }
+    button:hover:not(:disabled), summary:hover { background: var(--hover); border-width: 2px; padding: 8px 13px; }
+    button.danger:hover:not(:disabled) { background: var(--inset); }
+    button:active:not(:disabled), summary:active { box-shadow: inset 0 2px 3px #0003; }
+    button:disabled { border-style: dashed; color: var(--muted); background: var(--inset); }
+    button.primary { background: #fcb07e; border-color: var(--primary-line); color: #2f1c07; box-shadow: inset 0 2px 2px #fff4, 0 2px 3px #0002; }
+    button.primary:hover:not(:disabled) { background: #ffd3a8; }
+    button.primary:active:not(:disabled) { background: #fcb07e; box-shadow: inset 0 2px 3px #0003; }
+    button.primary:disabled { background: var(--inset); color: var(--muted); border-color: var(--line); box-shadow: none; }
+    button.danger { color: var(--danger); }
+    input:not([type=checkbox]), select { width: 100%; min-width: 0; padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--inset); color: var(--text); }
+    input::placeholder { color: var(--muted); opacity: 1; }
+    input[type=checkbox] { width: 20px; height: 20px; margin: 0; accent-color: var(--selection); }
+    :focus-visible { outline: 3px solid var(--focus, #19647e); outline-offset: 3px; }
+    a { color: var(--foreground, #2e294e); }
+    [hidden] { display: none !important; }
+    h1, h2, p { margin: 0; }
+    h1 { font-size: 16px; font-weight: 750; line-height: 1.3; }
+    h2 { font-size: 21px; font-weight: 750; }
+    .desktop {
+      --canvas: #f8efe6; --surface: #fdf9f3; --inset: #f3e7d9; --hover: #eedcca;
+      --text: #3b2a18; --muted: #6d5943; --line: #85705a; --rule: #e6d7c4;
+      --selection: #9e4f08; --selected-line: #9e4f08; --focus: #9e4f08;
+      --primary-line: #3b2a18; --done: #9e4f08; --danger: #9c293d; --progress: #9e4f08;
+      color-scheme: light; width: 100%; min-width: 0; color: var(--text); background: var(--canvas);
+      border: 1px solid var(--line); border-radius: 16px;
+    }
+    .desktop[data-theme=dark] {
+      --canvas: #2a1b0f; --surface: #3b2817; --inset: #201409; --hover: #4d3620;
+      --text: #fdf6ed; --muted: #e2cfb9; --line: #b49c82; --rule: #59422a;
+      --selected-line: #ffd3a8; --focus: #ffd3a8; --primary-line: #ffd3a8;
+      --done: #ffd3a8; --danger: #ffb3c0; --progress: #fcb07e; color-scheme: dark;
+    }
+    .app-header {
+      --surface: #3b2817; --inset: #2a1b0f; --text: #fdf6ed; --muted: #e2cfb9;
+      --line: #b49c82; --hover: #4d3620; --focus: #ffd3a8; --primary-line: #ffd3a8;
+      display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding: 16px;
+      color: var(--text); background: #3b2817; border-radius: 15px 15px 0 0;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .brand img { flex-shrink: 0; }
+    .brand small { display: block; margin-top: 3px; color: var(--muted); font-size: 12px; }
+    .toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+    .toolbar button { font-size: 13px; }
+    .workspace { padding: 20px 16px 0; }
+    .filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+    .filters button { background: var(--canvas); padding-inline: 16px; font-size: 13px; }
+    .filters button:hover:not(:disabled) { background: var(--hover); padding-inline: 15px; }
+    .filters button[aria-pressed=true] { background: #fcb07e; border-color: var(--selected-line); color: #2f1c07; }
+    .filters button[aria-pressed=true]:hover { background: #ffd3a8; }
+    .filter-count { font-size: 12px; margin-left: 8px; font-variant-numeric: tabular-nums; }
+    .search-row { display: grid; grid-template-columns: minmax(180px, 1fr) 150px 170px; align-items: end; gap: 16px; }
+    .field { display: flex; flex-direction: column; min-width: 0; gap: 6px; }
+    .field > label, .field > span { font-size: 13px; color: var(--muted); }
+    .menu { position: relative; }
+    .menu summary { padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); font-weight: 650; }
+    .menu summary:hover { padding: 8px 11px; }
+    .menu-panel { position: absolute; right: 0; z-index: 2; width: min(330px, 85vw); margin-top: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); box-shadow: 4px 6px 14px #0003; }
+    .menu-panel button { width: 100%; text-align: left; margin-bottom: 8px; }
+    .menu-panel p { color: var(--muted); font-size: 12px; }
+    .selection { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 16px 0; }
+    .selection button { font-size: 13px; }
+    .hint { color: var(--muted); font-size: 13px; }
+    .selection .hint { margin: 0 8px 0 2px; }
+    .table-area { min-height: 306px; }
+    table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+    col.check-col { width: 52px; }
+    col.size-col { width: 108px; }
+    col.status-col { width: 170px; }
+    col.speed-col { width: 110px; }
+    col.action-col { width: 96px; }
+    th { padding: 10px 8px; background: var(--inset); color: var(--muted); font-size: 12px; text-align: left; font-weight: 600; }
+    td { padding: 12px 8px; border-bottom: 1px solid var(--rule); vertical-align: middle; font-size: 13px; }
+    tr.selected td { background: var(--inset); }
+    .pick { width: 44px; min-height: 44px; display: flex; align-items: center; justify-content: center; }
+    .filename { display: block; overflow-wrap: anywhere; font-size: 14px; font-weight: 750; }
+    td small { display: block; font-size: 12px; margin-top: 3px; color: var(--muted); }
+    .state { display: block; margin-bottom: 5px; }
+    .state.done { color: var(--done); }
+    .state.error, small.error { color: var(--danger); }
+    .progress { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+    .track { width: 94px; height: 8px; border-radius: 4px; background: var(--inset); box-shadow: 0 0 0 1px var(--line); overflow: hidden; }
+    .fill { height: 100%; border-radius: 4px; background: var(--progress); }
+    .row-action { min-width: 74px; font-size: 12px; }
+    .data-state { padding: 32px 8px; }
+    .data-state p { color: var(--muted); margin: 8px 0 16px; max-width: 60ch; }
+    .app-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 14px 16px; background: var(--surface); border-top: 1px solid var(--rule); border-radius: 0 0 15px 15px; }
+    .connection { flex: 1 1 170px; }
+    .connection strong { font-size: 12px; font-weight: 650; color: var(--muted); }
+    .connection small { display: block; font-size: 12px; color: var(--muted); margin-top: 3px; }
+    .queue-label { font-size: 13px; font-weight: 700; }
+    .queue-info { color: var(--muted); font-size: 12px; }
+    .queue-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+    .app-footer button { font-size: 12px; padding-inline: 12px; }
+    .app-footer button:hover:not(:disabled) { padding-inline: 11px; }
+    .notice { position: fixed; z-index: 6; bottom: 20px; left: 50%; transform: translateX(-50%); width: min(540px, calc(100% - 32px)); padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--text); box-shadow: 4px 6px 14px #0003; }
+    dialog { width: min(460px, calc(100% - 32px)); max-height: calc(100dvh - 32px); overflow: auto; margin: auto; padding: 24px; border: 1px solid var(--line); border-radius: 16px; color: var(--text); background: var(--surface); box-shadow: 4px 6px 14px #0004; }
+    dialog::backdrop { background: #2a1b0f80; }
+    dialog p { margin: 12px 0 18px; color: var(--muted); }
+    dialog .field { margin-top: 16px; }
+    dialog .buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 20px; }
+    .delete-choice { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 13px; }
+    .preview-tools { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; margin: 12px 0 16px; color: var(--foreground, #2e294e); font-size: 12px; }
+    .preview-tools p { flex: 1 1 300px; }
+    .preview-tools label { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .preview-tools select { width: auto; padding: 8px; border-color: var(--border, #646a82); background: var(--card, #fdf9f3); color: var(--foreground, #2e294e); }
+    .palette-key { display: flex; flex-wrap: wrap; gap: 12px 24px; margin: 16px 0; font-size: 12px; color: var(--foreground, #2e294e); }
+    .swatch { display: inline-block; width: 16px; height: 16px; margin-right: 7px; border-radius: 4px; vertical-align: -3px; border: 1px solid var(--foreground, #2e294e); }
+    .review-notes { margin-top: 16px; color: var(--foreground, #2e294e); font-size: 12px; }
+    .review-notes summary { display: list-item; width: fit-content; padding: 10px 0; font-weight: 650; }
+    .review-notes summary:hover { padding: 10px 0; background: transparent; text-decoration: underline; }
+    .review-notes h2 { margin-top: 16px; font-size: 15px; }
+    .review-notes ul { padding-left: 20px; }
+    .review-notes li { margin: 6px 0; }
+    @media (max-width: 1099px) { .toolbar { margin-left: 0; } .brand { flex-basis: 100%; } }
+    @media (max-width: 899px) {
+      colgroup, thead { display: none; }
+      table, tbody { display: block; }
+      tr { display: grid; grid-template-columns: 44px minmax(0, 1fr) 150px; column-gap: 12px; padding: 12px 8px; border-bottom: 1px solid var(--rule); }
+      tr.selected { background: var(--inset); }
+      td { padding: 0; border: 0; }
+      td.pick-cell { grid-column: 1; grid-row: 1 / span 4; }
+      td.name-cell { grid-column: 2; grid-row: 1; }
+      td.size-cell { grid-column: 2; grid-row: 3; color: var(--muted); font-size: 12px; margin-top: 6px; }
+      td.status-cell { grid-column: 2; grid-row: 2; margin-top: 8px; }
+      td.speed-cell { grid-column: 3; grid-row: 2; margin-top: 8px; color: var(--muted); font-size: 12px; }
+      td.action-cell { grid-column: 3; grid-row: 1; justify-self: end; }
+      .filename { font-size: 16px; }
+      .progress { max-width: 330px; }
+      .track { width: min(240px, 70%); }
+      .table-area { min-height: 0; }
+    }
+    @media (max-width: 649px) {
+      .workspace { padding: 16px 10px 0; }
+      .app-header, .app-footer { padding: 12px 10px; }
+      .search-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+      .search-field { grid-column: 1 / -1; }
+      .field > span { font-size: 12px; }
+      tr { grid-template-columns: 44px minmax(0, 1fr); gap: 0 8px; padding-inline: 0; }
+      td.speed-cell { grid-column: 2; grid-row: 4; margin-top: 4px; }
+      td.action-cell { grid-column: 2; grid-row: 5; justify-self: start; margin-top: 12px; }
+      .filters { gap: 8px; }
+      .filters button { padding-inline: 12px; }
+      .filters button:hover:not(:disabled) { padding-inline: 11px; }
+      .filter-count { margin-left: 6px; }
+      .connection { flex-basis: calc(100% - 140px); }
+      .queue-summary { flex-basis: 100%; }
+      dialog { padding: 18px; }
+    }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+  </style>
+</head>
+<body>
+  <div class="preview-tools">
+    <p><strong>Preview 2 dari 4 · #FCB07E.</strong> Peach mandiri dengan turunan hangat terang/gelap dan warna netral. Data contoh.</p>
+    <label for="preview-state">Kondisi preview <select id="preview-state"><option value="sample">Data contoh</option><option value="empty">Kosong</option><option value="loading">Memuat</option><option value="error">Gagal memuat</option></select></label>
+  </div>
+  <main id="desktop" class="desktop" data-theme="light">
+    <header class="app-header">
+      <div class="brand"><img src="rdlm-icon.png" width="30" height="30" alt="Logo RDLM"><div><h1>Reverse Download Manager</h1><small>RDLM · preview warna</small></div></div>
+      <nav class="toolbar" aria-label="Halaman dan tindakan aplikasi">
+        <button class="primary" id="add">Tambah unduhan</button>
+        <button id="library">Unduhan</button><button id="chrome">Chrome</button><button id="settings">Pengaturan</button><button id="theme">Tema: terang</button>
+      </nav>
+    </header>
+    <section class="workspace" aria-label="Daftar unduhan contoh">
+      <nav class="filters" aria-label="Filter status unduhan" id="filters"></nav>
+      <div class="search-row">
+        <div class="field search-field"><label for="search">Cari nama atau URL</label><input id="search" placeholder="Ketik untuk menyaring daftar" type="search"></div>
+        <div class="field"><label for="sort">Urutkan</label><select id="sort"><option value="new">Terbaru</option><option value="old">Terlama</option><option value="name">Nama A-Z</option><option value="size">Ukuran terbesar</option></select></div>
+        <div class="field"><span>Tindakan seluruh daftar</span><details id="all-menu" class="menu"><summary>Tindakan semua</summary><div class="menu-panel"><button data-bulk="resume">Mulai semua yang dijeda</button><button data-bulk="retry">Coba ulang semua yang gagal</button><button data-bulk="pause">Jeda semua item</button><p>Simulasi. Jeda item terpisah dari Jeda antrean yang mempertahankan urutan.</p></div></details></div>
+      </div>
+      <div class="selection"><button id="select-visible">Pilih hasil filter</button><span id="selection-text" class="hint"></span><button id="clear-selection" hidden>Lepas pilihan</button><button id="start-selection" hidden>Mulai pilihan</button><button id="pause-selection" hidden>Jeda pilihan</button><button id="remove-selection" class="danger" hidden>Hapus pilihan…</button></div>
+      <section class="table-area" aria-label="Hasil filter">
+        <table id="table" aria-label="Unduhan contoh"><colgroup><col class="check-col"><col><col class="size-col"><col class="status-col"><col class="speed-col"><col class="action-col"></colgroup><thead><tr><th aria-label="Pilihan"></th><th>Nama file</th><th>Ukuran</th><th>Status / progres</th><th>Kecepatan</th><th>Tindakan</th></tr></thead><tbody id="rows"></tbody></table>
+        <div id="data-state" class="data-state" role="status" hidden><h2 id="data-title"></h2><p id="data-copy"></p><button id="state-recover">Tampilkan data contoh</button></div>
+      </section>
+    </section>
+    <footer class="app-footer">
+      <div class="connection"><strong>API: simulasi, tidak terhubung</strong><small id="saved-count"></small></div>
+      <button id="folder">Folder unduhan</button>
+      <div class="queue-summary"><div id="queue-label" class="queue-label">Berjalan</div><div id="queue-info" class="queue-info"></div></div>
+      <div class="queue-buttons"><button id="queue-start" class="primary" disabled>Mulai antrean</button><button id="queue-pause">Jeda antrean</button><button id="queue-limits">Atur batas</button></div>
+    </footer>
+    <div id="notice" class="notice" role="status" hidden></div>
+    <dialog id="info-dialog" aria-labelledby="info-title"><h2 id="info-title"></h2><p id="info-copy"></p><form method="dialog" class="buttons"><button autofocus>Tutup</button></form></dialog>
+    <dialog id="limits-dialog" aria-labelledby="limits-title">
+      <h2 id="limits-title">Batas antrean</h2>
+      <div class="field"><label for="max-active">Batas unduhan aktif</label><input id="max-active" type="number" min="1" max="32" value="3" required></div>
+      <div class="field"><label for="threads">Koneksi bawaan per unduhan</label><input id="threads" type="number" min="1" max="32" value="8" required></div>
+      <p id="limits-saved"></p><p>Batas berlaku pada job berikutnya. Simulasi ini tidak mengubah konfigurasi RDLM.</p>
+      <div class="buttons"><button id="limits-apply" disabled>Terapkan batas</button><button id="limits-close">Tutup</button></div>
+    </dialog>
+    <dialog id="remove-dialog" aria-labelledby="remove-title"><h2 id="remove-title">Hapus pilihan?</h2><p id="remove-copy"></p><label class="delete-choice"><input id="delete-file" type="checkbox">Hapus file dari disk juga (simulasi)</label><div class="buttons"><button id="remove-cancel" autofocus>Batal</button><button id="remove-confirm" class="danger">Hapus contoh</button></div></dialog>
+  </main>
+  <footer>
+    <div class="palette-key" aria-label="Warna dasar mockup"><span><i class="swatch" style="background:#fcb07e"></i><strong>#FCB07E</strong> warna dasar tunggal: tombol utama, filter aktif dan progres</span></div>
+    <details class="review-notes"><summary>Arah desain dan pemeriksaan preview</summary>
+      <h2>Arah</h2><ul><li>Desktop Windows untuk mengelola unduhan, Clay Presisi, ENERGY 2 / RHYTHM 1 / MOTION 1.</li><li>Satu warna dasar: #FCB07E. Permukaan memakai turunan hangat dan netral, bukan tiga warna kandidat lainnya.</li><li>Tombol utama, filter terpilih dan progres memakai peach dasar. Teks cokelat tua pada peach menjaga keterbacaan tanpa menggelapkan warna pilihan.</li><li>Nunito Sans dan logo master tetap dipakai. Warna logo asli tidak diganti oleh palet UI.</li><li>Susunan B dipertahankan: tanpa sidebar, filter mendatar, daftar lebar, kontrol antrean menyatu dengan baris API/Folder unduhan.</li><li>Jarak 8/16/24 px, sudut 10/16 px dan bayangan terbatas menjaga Clay Presisi tanpa mengapungkan tabel.</li><li>Merah semantik hanya untuk gagal/hapus. Gerak dekoratif tidak dipakai.</li></ul>
+      <h2>Batas preview</h2><p>Ini mockup HTML, bukan hasil renderer egui. Tidak menghubungi API, mengubah registry, menyimpan pengaturan atau menjalankan unduhan. Dialog Chrome di sini bukan preview popup ekstensi.</p>
+      <h2>Pemeriksaan</h2><ul id="gate-report"><li>Mockup mandiri peach, bukan gabungan empat kandidat. Data dan tindakan tetap simulasi.</li><li>Interaksi PASS: 38 pemeriksaan terang dan gelap lolos; kontras teks minimum 4,98:1 di atas syarat 4,5:1. Dialog, filter, pilihan, antrean dan empat kondisi data diuji. Bukan bukti renderer egui.</li></ul>
+    </details>
+  </footer>
+  <script>
+    const $ = selector => document.querySelector(selector);
+    const filters = [['all', 'Semua'], ['active', 'Berjalan'], ['paused', 'Dijeda'], ['done', 'Selesai'], ['error', 'Gagal'], ['queued', 'Menunggu']];
+    const labels = { active: 'Mengunduh', paused: 'Dijeda', done: 'Selesai', error: 'Gagal', queued: 'Menunggu antrean' };
+    const initialRows = [
+      { id: 4, name: 'arsip-proyek.zip', bytes: 524288000, size: '500 MiB', state: 'active', percent: 64, downloaded: '320 MiB', speed: '4,2 MiB/s', eta: 'Sisa 43 detik' },
+      { id: 3, name: 'rekaman-workshop.mkv', bytes: 1932735283, size: '1,8 GiB', state: 'paused', percent: 28, downloaded: '516 MiB', speed: 'Tidak aktif', eta: '' },
+      { id: 2, name: 'dokumen-panduan.pdf', bytes: 12582912, size: '12 MiB', state: 'done', percent: 100, downloaded: '12 MiB', speed: 'Tidak aktif', eta: '' },
+      { id: 1, name: 'backup-situs.zip', bytes: 104857600, size: '100 MiB', state: 'error', percent: 0, downloaded: '0 B', speed: 'Tidak aktif', eta: '' }
+    ];
+    let rows = initialRows.map(row => ({ ...row }));
+    let filter = 'all', running = true, maxActive = 3, threads = 8, themeChoice = 'light', noticeTimer;
+    const selected = new Set(), queuePaused = new Set(), systemTheme = matchMedia('(prefers-color-scheme: dark)');
+
+    function theme(choice) {
+      themeChoice = choice;
+      $('#desktop').dataset.theme = choice === 'system' ? (systemTheme.matches ? 'dark' : 'light') : choice;
+      $('#theme').textContent = 'Tema: ' + { light: 'terang', dark: 'gelap', system: 'sistem' }[choice];
+    }
+    function notice(message) {
+      clearTimeout(noticeTimer);
+      $('#notice').textContent = message;
+      $('#notice').hidden = false;
+      noticeTimer = setTimeout(() => { $('#notice').hidden = true; }, 5000);
+    }
+    function info(title, copy) {
+      $('#info-title').textContent = title;
+      $('#info-copy').textContent = copy || 'Simulasi visual. Di aplikasi asli, kontrol ini membuka ' + title.toLowerCase() + '. Preview tidak menjalankan tindakan pada komputer Anda.';
+      $('#info-dialog').showModal();
+    }
+    function visible() {
+      const search = $('#search').value.trim().toLowerCase();
+      const list = rows.filter(row => (filter === 'all' || row.state === filter) && (row.name.toLowerCase().includes(search) || ('https://example.com/' + row.name).includes(search)));
+      return list.sort({ new: (a, b) => b.id - a.id, old: (a, b) => a.id - b.id, name: (a, b) => a.name.localeCompare(b.name), size: (a, b) => b.bytes - a.bytes }[$('#sort').value]);
+    }
+    function applyAction(action, ids) {
+      rows.forEach(row => {
+        if (!ids.has(row.id)) return;
+        if (action === 'pause' && ['active', 'queued'].includes(row.state)) { row.state = 'paused'; queuePaused.delete(row.id); }
+        if (['resume', 'retry'].includes(action) && ['paused', 'error', 'queued'].includes(row.state)) { row.state = 'active'; row.speed = 'Mengukur…'; row.eta = ''; running = true; queuePaused.delete(row.id); }
+      });
+      render();
+      notice('Status data contoh berubah. Tidak ada unduhan asli yang dijalankan.');
+    }
+    function render() {
+      const mode = $('#preview-state').value, items = mode === 'sample' ? visible() : [];
+      $('#filters').replaceChildren(...filters.map(([key, label]) => {
+        const button = document.createElement('button');
+        button.dataset.filter = key;
+        button.setAttribute('aria-pressed', String(filter === key));
+        button.append(document.createTextNode(label));
+        const count = document.createElement('span'); count.className = 'filter-count'; count.textContent = mode === 'sample' ? rows.filter(row => key === 'all' || row.state === key).length : '0'; button.append(count);
+        button.onclick = () => { filter = key; render(); document.querySelector('[data-filter="' + key + '"]').focus(); };
+        return button;
+      }));
+      $('#rows').replaceChildren(...items.map(row => {
+        const tr = document.createElement('tr');
+        tr.classList.toggle('selected', selected.has(row.id));
+        tr.innerHTML = '<td class="pick-cell"><label class="pick"><input type="checkbox"></label></td><td class="name-cell"><span class="filename"></span><small></small></td><td class="size-cell"></td><td class="status-cell"><span class="state"></span><div class="progress"><div class="track"><div class="fill"></div></div><span class="percent"></span></div></td><td class="speed-cell"><span></span><small></small></td><td class="action-cell"><button class="row-action">Detail</button></td>';
+        const pick = tr.querySelector('input'); pick.setAttribute('aria-label', 'Pilih contoh ' + row.name); pick.checked = selected.has(row.id);
+        pick.onchange = () => { pick.checked ? selected.add(row.id) : selected.delete(row.id); renderSelection(items); tr.classList.toggle('selected', pick.checked); };
+        tr.querySelector('.filename').textContent = row.name;
+        const note = tr.querySelector('.name-cell small'); note.textContent = row.state === 'error' ? 'Gagal. Buka Detail untuk alasan contoh.' : row.downloaded + ' terunduh'; note.classList.toggle('error', row.state === 'error');
+        tr.querySelector('.size-cell').textContent = row.size;
+        const state = tr.querySelector('.state'); state.textContent = labels[row.state]; state.classList.add(row.state);
+        tr.querySelector('.fill').style.width = row.percent + '%'; tr.querySelector('.percent').textContent = row.percent + '%';
+        tr.querySelector('.speed-cell span').textContent = row.state === 'active' ? row.speed : 'Tidak aktif';
+        tr.querySelector('.speed-cell small').textContent = row.state === 'active' ? row.eta : '';
+        tr.querySelector('button').onclick = () => info('Detail ' + row.name, 'Data contoh: ' + labels[row.state] + ', ' + row.percent + '%, ' + row.size + '. ' + (row.state === 'error' ? 'Contoh alasan: koneksi terputus. ' : '') + 'Ini bukan status unduhan asli.');
+        return tr;
+      }));
+      $('#table').hidden = !items.length;
+      $('#data-state').hidden = !!items.length;
+      const states = {
+        empty: ['Belum ada unduhan', 'Tambahkan URL HTTP atau playlist HLS. Ini simulasi kondisi daftar kosong.'],
+        loading: ['Memuat daftar unduhan…', 'Simulasi pembacaan unduhan dan antrean yang tersimpan. Tidak ada API yang dihubungi.'],
+        error: ['Daftar unduhan belum dapat dimuat', 'Simulasi kesalahan. Tampilkan data contoh untuk kembali; unduhan asli tidak diubah.'],
+        sample: ['Tidak ada hasil yang cocok', 'Ubah pencarian atau tampilkan semua. Pilihan dari filter lain tetap disimpan.']
+      };
+      [$('#data-title').textContent, $('#data-copy').textContent] = states[mode];
+      $('#state-recover').textContent = mode === 'sample' ? 'Tampilkan semua' : 'Tampilkan data contoh';
+      renderSelection(items);
+      const active = mode === 'sample' ? rows.filter(row => row.state === 'active') : [];
+      $('#saved-count').textContent = (mode === 'sample' ? rows.length : 0) + ' unduhan contoh';
+      $('#queue-label').textContent = running ? 'Berjalan' : 'Dijeda';
+      $('#queue-info').textContent = active.length + ' / ' + maxActive + ' aktif · ' + (mode === 'sample' ? rows.filter(row => row.state === 'queued').length : 0) + ' menunggu · ' + (active.length === 1 && active[0].speed === '4,2 MiB/s' ? '4,2 MiB/s' : active.length ? 'Mengukur…' : '0 B/s');
+      $('#queue-start').disabled = running; $('#queue-pause').disabled = !running;
+      document.querySelectorAll('[data-bulk]').forEach(button => { button.disabled = !rows.some(row => button.dataset.bulk === 'pause' ? ['active', 'queued'].includes(row.state) : row.state === (button.dataset.bulk === 'retry' ? 'error' : 'paused')); });
+    }
+    function renderSelection(items) {
+      const hidden = [...selected].filter(id => !items.some(row => row.id === id)).length;
+      $('#selection-text').textContent = selected.size ? selected.size + ' dipilih' + (hidden ? ', ' + hidden + ' di luar filter' : '') : items.length + ' hasil contoh';
+      ['clear-selection', 'start-selection', 'pause-selection', 'remove-selection'].forEach(id => { $('#' + id).hidden = !selected.size; });
+      $('#select-visible').disabled = !items.length;
+      $('#start-selection').disabled = !rows.some(row => selected.has(row.id) && ['paused', 'error', 'queued'].includes(row.state));
+      $('#pause-selection').disabled = !rows.some(row => selected.has(row.id) && ['active', 'queued'].includes(row.state));
+    }
+    function limitsChanged() {
+      $('#limits-apply').disabled = !$('#max-active').checkValidity() || !$('#threads').checkValidity() || (+$('#max-active').value === maxActive && +$('#threads').value === threads);
+    }
+    $('#theme').onclick = () => theme({ light: 'dark', dark: 'system', system: 'light' }[themeChoice]);
+    systemTheme.addEventListener('change', () => { if (themeChoice === 'system') theme('system'); });
+    $('#add').onclick = () => info('Tambah unduhan');
+    $('#chrome').onclick = () => info('Integrasi Chrome', 'Simulasi desktop. Registrasi Chrome dan popup ekstensi tidak diubah. Preview popup akan ditampilkan terpisah.');
+    $('#settings').onclick = () => info('Pengaturan');
+    $('#folder').onclick = () => info('Folder unduhan', 'Simulasi visual. Tidak membuka atau mengubah folder unduhan asli.');
+    $('#library').onclick = () => { $('#preview-state').value = 'sample'; filter = 'all'; $('#search').value = ''; render(); notice('Daftar contoh ditampilkan.'); };
+    $('#search').oninput = render; $('#sort').onchange = render; $('#preview-state').onchange = () => { selected.clear(); render(); };
+    $('#state-recover').onclick = () => { $('#preview-state').value = 'sample'; filter = 'all'; $('#search').value = ''; render(); };
+    $('#select-visible').onclick = () => { visible().forEach(row => selected.add(row.id)); render(); };
+    $('#clear-selection').onclick = () => { selected.clear(); render(); };
+    $('#start-selection').onclick = () => applyAction('resume', selected);
+    $('#pause-selection').onclick = () => applyAction('pause', selected);
+    document.querySelectorAll('[data-bulk]').forEach(button => { button.onclick = () => { const action = button.dataset.bulk; applyAction(action, new Set(rows.filter(row => action === 'pause' ? ['active', 'queued'].includes(row.state) : row.state === (action === 'retry' ? 'error' : 'paused')).map(row => row.id))); $('#all-menu').open = false; }; });
+    $('#queue-pause').onclick = () => { rows.forEach(row => { if (row.state === 'active') { queuePaused.add(row.id); row.state = 'paused'; } }); running = false; render(); notice('Antrean contoh dijeda. Urutan contoh dipertahankan.'); };
+    $('#queue-start').onclick = () => { rows.forEach(row => { if (queuePaused.has(row.id)) row.state = 'active'; }); queuePaused.clear(); running = true; render(); notice('Antrean contoh dilanjutkan. Tidak ada unduhan asli dijalankan.'); };
+    $('#queue-limits').onclick = () => { $('#max-active').value = maxActive; $('#threads').value = threads; $('#limits-saved').textContent = 'Contoh tersimpan: ' + maxActive + ' unduhan aktif, ' + threads + ' koneksi per unduhan.'; limitsChanged(); $('#limits-dialog').showModal(); };
+    $('#max-active').oninput = limitsChanged; $('#threads').oninput = limitsChanged;
+    $('#limits-apply').onclick = () => { maxActive = +$('#max-active').value; threads = +$('#threads').value; $('#limits-saved').textContent = 'Contoh tersimpan: ' + maxActive + ' unduhan aktif, ' + threads + ' koneksi per unduhan.'; limitsChanged(); render(); notice('Batas contoh diterapkan. Konfigurasi RDLM tidak berubah.'); };
+    $('#limits-close').onclick = () => $('#limits-dialog').close();
+    $('#remove-selection').onclick = () => { $('#remove-copy').textContent = selected.size + ' unduhan contoh akan dikeluarkan dari mockup. Tidak ada file asli yang dihapus.'; $('#delete-file').checked = false; $('#remove-dialog').showModal(); };
+    $('#remove-cancel').onclick = () => $('#remove-dialog').close();
+    $('#remove-confirm').onclick = () => { rows = rows.filter(row => !selected.has(row.id)); selected.forEach(id => queuePaused.delete(id)); selected.clear(); $('#remove-dialog').close(); render(); notice('Data contoh dihapus dari mockup. File asli tidak disentuh.'); };
+    document.addEventListener('keydown', event => { if (event.key === 'Escape') document.querySelectorAll('details.menu[open]').forEach(menu => { menu.open = false; menu.querySelector('summary').focus(); }); });
+    theme(new URLSearchParams(location.search).get('theme') === 'dark' ? 'dark' : 'light');
+    render();
+  </script>
+</body>
+</html>

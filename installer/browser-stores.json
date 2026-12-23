@@ -1,0 +1,6 @@
+{
+  "chrome": { "extensionId": "", "storeUrl": "", "updateUrl": "https://clients2.google.com/service/update2/crx" },
+  "edge": { "extensionId": "", "storeUrl": "", "updateUrl": "https://edge.microsoft.com/extensionwebstorebase/v1/crx" },
+  "brave": { "extensionId": "", "storeUrl": "", "updateUrl": "" },
+  "opera": { "extensionId": "", "storeUrl": "", "updateUrl": "" }
+}

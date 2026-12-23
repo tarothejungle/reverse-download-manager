@@ -1,0 +1,34 @@
+/* Chrome measures the popup before its viewport settles; never cap its root with 100vw. */
+html{width:368px;min-width:368px}
+body:not(.approval){box-sizing:border-box;width:368px;min-width:368px;max-width:none;margin:0;padding:18px;background:var(--canvas);color:var(--ink)}
+*{box-sizing:border-box}
+body{font:14px/1.5 Nunito,'Segoe UI',sans-serif}
+.popup-header{display:flex;align-items:center;gap:9px;margin-bottom:16px;color:var(--ink)}
+.popup-header strong{font-size:16px}.popup-header img{flex:none}
+.theme-picker{margin:0 0 0 auto;gap:6px;font-size:12px;color:var(--muted)}
+.theme-picker select{min-width:88px;min-height:36px;padding:5px 7px}
+.popup-header .settings{width:44px;min-width:44px;height:44px;padding:0;display:grid;place-items:center;background:transparent;color:var(--ink);border-color:transparent;box-shadow:none}
+.popup-header .settings:hover{background:var(--inset);border-color:var(--line)}
+.connection-state{display:flex;align-items:center;gap:8px;min-height:44px;font-size:13px;font-weight:800}
+.connection-dot{width:9px;height:9px;flex:none;border-radius:50%;background:var(--muted)}
+.connection-state[data-state=connected] .connection-dot{background:#16856b}
+.connection-state[data-state=disconnected] .connection-dot{background:var(--danger)}
+.connection-state button{width:auto;margin-left:auto;min-height:44px;padding:6px 10px;font-size:12px;background:transparent;color:var(--ink);border-color:var(--line);box-shadow:none}
+#connection-detail{min-height:38px;overflow-wrap:anywhere;margin-bottom:12px}
+h1,h2{font-size:16px;line-height:1.4;margin:0 0 8px;font-weight:800}
+.capture-panel{padding:14px;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:inset 0 2px 3px #ffffff18}
+.manual{padding-top:16px}body:not(.approval) .manual h2{margin:0 0 10px}
+p{font-size:12px;line-height:1.55;color:var(--muted);margin:0 0 10px}
+.field{display:block;font-size:12px;font-weight:700;margin:0 0 6px}
+input:not([type=checkbox]){width:100%;min-height:44px;padding:10px;font:inherit}
+.check{display:flex;align-items:center;gap:8px;min-height:44px;font-size:12px;cursor:pointer}
+.check input{margin:0;flex:none;width:16px;height:16px}
+button{width:100%;padding:10px 12px;min-height:44px;border:1px solid var(--accent);cursor:pointer;font:700 14px Nunito,'Segoe UI',sans-serif}
+button:disabled{opacity:.55;cursor:not-allowed}
+.paired{display:flex;gap:8px}.paired button{min-width:0;flex:1;font-size:12px;padding:8px}
+details{border-top:1px solid var(--line);margin-top:12px}
+summary{min-height:44px;align-content:center;font-size:12px;font-weight:750;cursor:pointer}
+code{display:block;overflow-wrap:anywhere;padding:9px;font-size:12px;margin-bottom:10px}
+#status{min-height:24px;margin:10px 0;font-size:12px;overflow-wrap:anywhere}
+.connection p:last-child{margin-top:10px}footer{font-size:11px;color:var(--muted);margin-top:10px}
+.site-switch{position:relative;justify-content:space-between}.site-switch input{position:absolute;right:0;width:48px;height:28px;opacity:0;z-index:1;cursor:pointer}.switch-track{width:48px;height:28px;border-radius:14px;background:var(--inset);border:1px solid var(--line);position:relative}.switch-track:before{content:'';position:absolute;width:20px;height:20px;top:3px;left:3px;border-radius:50%;background:var(--muted)}.site-switch input:checked+.switch-track{background:var(--accent)}.site-switch input:checked+.switch-track:before{left:23px;background:var(--on-accent,#fff)}.site-switch input:focus-visible+.switch-track{outline:3px solid var(--focus);outline-offset:3px}.site-switch input:disabled{cursor:not-allowed}.site-switch input:disabled+.switch-track{opacity:.5}.manual input{margin-bottom:12px}

@@ -1,0 +1,5 @@
+body.capture-info{width:auto;max-width:680px;padding:0;margin:24px auto}
+body.capture-info main{padding:24px}
+body.capture-info footer{padding:16px 24px;margin:0}
+body.capture-info button{padding:10px 16px;min-height:44px}
+@media(max-width:500px){body.capture-info{margin:0}body.capture-info header,body.capture-info main,body.capture-info footer{padding:16px}}

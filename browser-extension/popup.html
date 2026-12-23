@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Reverse Download Manager</title><link rel="stylesheet" href="clay.css"><link rel="stylesheet" href="popup.css"></head>
+<body><header class="popup-header"><img src="icons/icon-32.png" width="30" height="30" alt=""><strong>RDM</strong>
+<label class="theme-picker" for="appearance">Tema <select id="appearance"><option value="system">Sistem</option><option value="light">Terang</option><option value="dark">Gelap</option></select></label>
+<button id="settings" class="settings" type="button" aria-label="Buka detail ekstensi RDM" title="Detail ekstensi RDM"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.7 4.3 10.2 2h3.6l.5 2.3 2 .9 2.1-.7 1.8 3.1-1.6 1.7.2 2.2 1.7 1.5-1.8 3.1-2.2-.5-1.8 1.3-.5 2.3h-3.6l-.5-2.3-1.9-1.1-2.2.7-1.8-3.1 1.6-1.7-.2-2.2L2 8.1 3.8 5l2.2.5Z" transform="translate(1 1)"/><circle cx="12" cy="12" r="3"/></svg></button></header>
+<div class="connection-state" data-state="checking"><span class="connection-dot" aria-hidden="true"></span><span id="connection-status" role="status">Memeriksa koneksi…</span><button id="check-connection" type="button">Cek ulang</button></div>
+<p id="connection-detail">Menghubungi aplikasi RDM.</p>
+<main><section class="capture-panel"><h1>Penangkap otomatis</h1>
+<label class="check site-switch"><span>Penangkap otomatis</span><input id="global-capture" type="checkbox" role="switch" disabled><span class="switch-track" aria-hidden="true"></span></label>
+<p id="global-status" role="status">Memeriksa izin penangkap…</p><button id="grant-capture" type="button" hidden>Izinkan semua situs</button>
+<label class="check site-switch"><span>Aktif di situs ini</span><input id="site-capture" type="checkbox" role="switch" disabled><span class="switch-track" aria-hidden="true"></span></label>
+<p id="site-status">Memeriksa situs aktif…</p><p>Setiap unduhan tetap meminta persetujuan. Aktifkan hanya satu penangkap unduhan. Muat ulang halaman setelah mengaktifkan penangkap.</p></section>
+<section class="manual"><h2>Kirim tautan manual</h2><form id="manual-form"><label class="field" for="url">URL file atau playlist HLS</label><input id="url" name="url" type="url" required placeholder="https://example.com/file.zip" aria-describedby="manual-help status" autocapitalize="none" autocorrect="off" spellcheck="false">
+<p id="manual-help">Nama file, folder, dan sesi HTTPS dipilih saat persetujuan. Belum ada tautan dikirim.</p><button id="add" type="submit">Tinjau unduhan</button></form></section>
+<p id="status" role="status" aria-live="polite"></p></main><footer>Reverse Download Manager</footer>
+<script src="appearance.js"></script><script src="popup.js"></script></body></html>
