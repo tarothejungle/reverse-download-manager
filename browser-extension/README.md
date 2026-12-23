@@ -55,8 +55,7 @@ Ini bukan pengujian ulang situs nyata atau profil asli. Runner lifecycle terbaru
 lulus 81/81 pemeriksaan Chrome/Edge/Brave (`rdlm-approval-ui-qa-mmtfxxmf`):
 batal/tutup kedua permukaan, alarm kedaluwarsa nyata, restart/reopen tanpa duplikasi,
 error host QA nyata yang memblokir resend, dan dua capture bersamaan tanpa cross-close.
-Nol page errors; host QA dihapus dan engine terisolasi dihentikan. Detail bukti dan
-batasan berada di `CHROMEWEBSTORE.md`.
+Nol page errors; host QA dihapus dan engine terisolasi dihentikan.
 
 Belum dirilis; installer dan ZIP 0.2.24 belum memuat perubahan ini.
 Capture global dengan izin HTTP/HTTPS penuh memakai rule respons
