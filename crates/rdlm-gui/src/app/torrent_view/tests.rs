@@ -322,7 +322,7 @@ impl Harness {
             status: if editable { crate::torrent::Status::Paused } else { crate::torrent::Status::Seeding },
             state: if editable { "Paused" } else { "Seeding" }.into(),
             progress: 262144, total: 262144, uploaded: 65536,
-            download_speed: "0 B/s".into(), upload_speed: "32 KiB/s".into(),
+            download_speed: "0 B/s".into(), download_bps: 0.0, upload_speed: "32 KiB/s".into(),
             peers: (!editable).then_some(PeerCounts { live: 1, connecting: 2, seen: 3, seeders: 0 }),
             policy, editable, can_pause: true, completed_files: Default::default(),
         }])).unwrap();
@@ -897,7 +897,7 @@ fn torrent_controls_reflow_and_keyboard_scroll_in_both_themes_and_zoom() {
             for key in keys {
                 let control = h.control_id(key);
                 assert!(control.enabled);
-                assert!(control.rect.height() >= 44.0,
+                assert!(control.rect.height() >= 34.0,
                     "torrent target too small: {key:?}, dark={dark}, width={width}, zoom={zoom}, rect={:?}", control.rect);
                 assert!(control.rect.left() >= -0.5 && control.rect.right() <= h.ctx.screen_rect().right() + 0.5,
                     "horizontal overflow: {key:?}, dark={dark}, width={width}, zoom={zoom}, rect={:?}", control.rect);
@@ -975,7 +975,7 @@ fn metadata_form_keyboard_validation_selection_and_add_work_across_viewports() {
                 let control = h.control_id(key);
                 assert_eq!(h.ctx.memory(|memory| memory.focused()), Some(control.id), "metadata tab order {key:?}, width={width}, zoom={zoom}");
                 assert!(h.ctx.screen_rect().contains_rect(control.rect));
-                assert!(control.rect.height() >= 44.0,
+                assert!(control.rect.height() >= 34.0,
                     "metadata target too small: {key:?}, dark={dark}, width={width}, zoom={zoom}, rect={:?}", control.rect);
                 assert!(control.interact_rect.contains_rect(control.rect.shrink(0.5)),
                     "metadata focus clipped: {key:?}, width={width}, zoom={zoom}, rect={:?}, hit={:?}", control.rect, control.interact_rect);

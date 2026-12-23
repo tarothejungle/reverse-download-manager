@@ -17,6 +17,7 @@ serde_json = { workspace = true }
 eframe = "0.29"
 egui = "0.29"
 url = "2"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
 rfd = { version = "=0.15.4", default-features = false, features = ["xdg-portal", "async-std"] }
 
 [target.'cfg(windows)'.dependencies]

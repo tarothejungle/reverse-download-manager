@@ -5,78 +5,76 @@ pub use focus::{filter_input, finish as finish_frame, focus_and_reveal};
 
 #[derive(Clone, Copy)]
 pub struct Palette {
+    /// Sidebar and window background; the work area sits on `surface`.
     pub canvas: Color32,
     pub surface: Color32,
+    /// Progress tracks and quiet insets.
     pub inset: Color32,
     pub hover: Color32,
+    /// Selected rows, the current category and file-type tiles.
+    pub tint: Color32,
     pub text: Color32,
     pub muted: Color32,
+    /// Outline of fields and checkboxes, at least 3:1 on every background.
     pub border: Color32,
+    /// Hairlines and the outline of labelled buttons.
     pub rule: Color32,
     pub accent: Color32,
     pub accent_hover: Color32,
     pub accent_pressed: Color32,
     pub on_accent: Color32,
-    /// Darker peach used for progress fills and focus strokes where the
-    /// pale accent would not reach 3:1 against light surfaces.
+    /// Deeper orange for progress fills and focus strokes where the pale
+    /// accent would not reach 3:1 against light surfaces.
     pub progress: Color32,
-    /// Peach tone readable as text on canvas and surface in both themes.
+    /// Orange readable as text on every background in both themes.
     pub accent_text: Color32,
     pub danger: Color32,
-    /// Header band colors. Identical in both themes: the band stays dark
-    /// brown with cream text, as in the approved layout mockup.
-    pub header_bg: Color32,
-    pub header_text: Color32,
-    pub header_muted: Color32,
-    pub header_hover: Color32,
 }
 
 impl Palette {
     pub fn new(dark: bool) -> Self {
         let rgb = Color32::from_rgb;
+        let accent = rgb(252, 176, 126);
+        let accent_hover = rgb(255, 197, 158);
+        let accent_pressed = rgb(232, 155, 98);
+        let on_accent = rgb(47, 28, 7);
         if dark {
             Self {
-                canvas: rgb(42, 27, 15),
-                surface: rgb(59, 40, 23),
-                inset: rgb(32, 20, 9),
-                hover: rgb(77, 54, 32),
-                text: rgb(253, 246, 237),
-                muted: rgb(226, 207, 185),
-                border: rgb(180, 156, 130),
-                rule: rgb(89, 66, 42),
-                accent: rgb(252, 176, 126),
-                accent_hover: rgb(255, 211, 168),
-                accent_pressed: rgb(232, 155, 98),
-                on_accent: rgb(47, 28, 7),
-                progress: rgb(252, 176, 126),
-                accent_text: rgb(252, 176, 126),
-                danger: rgb(255, 179, 192),
-                header_bg: rgb(59, 40, 23),
-                header_text: rgb(253, 246, 237),
-                header_muted: rgb(226, 207, 185),
-                header_hover: rgb(77, 54, 32),
+                canvas: rgb(21, 18, 16),
+                surface: rgb(30, 26, 23),
+                inset: rgb(64, 53, 45),
+                hover: rgb(46, 39, 34),
+                tint: rgb(64, 41, 26),
+                text: rgb(243, 236, 230),
+                muted: rgb(181, 165, 152),
+                border: rgb(147, 129, 116),
+                rule: rgb(54, 46, 40),
+                accent,
+                accent_hover,
+                accent_pressed,
+                on_accent,
+                progress: accent,
+                accent_text: accent,
+                danger: rgb(255, 159, 174),
             }
         } else {
             Self {
-                canvas: rgb(248, 239, 230),
-                surface: rgb(253, 249, 243),
-                inset: rgb(243, 231, 217),
-                hover: rgb(238, 220, 202),
-                text: rgb(59, 42, 24),
-                muted: rgb(109, 89, 67),
-                border: rgb(133, 112, 90),
-                rule: rgb(230, 215, 196),
-                accent: rgb(252, 176, 126),
-                accent_hover: rgb(255, 211, 168),
-                accent_pressed: rgb(232, 155, 98),
-                on_accent: rgb(47, 28, 7),
-                progress: rgb(158, 79, 8),
-                accent_text: rgb(158, 79, 8),
-                danger: rgb(156, 41, 61),
-                header_bg: rgb(59, 40, 23),
-                header_text: rgb(253, 246, 237),
-                header_muted: rgb(226, 207, 185),
-                header_hover: rgb(77, 54, 32),
+                canvas: rgb(247, 245, 243),
+                surface: rgb(255, 255, 255),
+                inset: rgb(238, 226, 216),
+                hover: rgb(239, 233, 228),
+                tint: rgb(255, 233, 218),
+                text: rgb(35, 26, 19),
+                muted: rgb(107, 92, 80),
+                border: rgb(140, 123, 107),
+                rule: rgb(229, 221, 214),
+                accent,
+                accent_hover,
+                accent_pressed,
+                on_accent,
+                progress: rgb(208, 88, 6),
+                accent_text: rgb(149, 69, 10),
+                danger: rgb(173, 31, 58),
             }
         }
     }
@@ -122,16 +120,17 @@ pub fn apply(ctx: &egui::Context, dark: bool) {
     };
     v.panel_fill = p.canvas;
     v.window_fill = p.surface;
-    v.extreme_bg_color = p.inset;
+    v.extreme_bg_color = p.surface;
     v.faint_bg_color = p.inset;
     v.code_bg_color = p.inset;
     v.hyperlink_color = p.accent_text;
     v.warn_fg_color = p.text;
     v.error_fg_color = p.danger;
-    v.window_stroke = Stroke::new(1.0_f32, p.border);
-    v.window_rounding = 16.0.into();
-    v.menu_rounding = 12.0.into();
-    v.window_shadow = clay_shadow(dark);
+    v.window_stroke = Stroke::new(1.0_f32, p.rule);
+    v.window_rounding = 14.0.into();
+    v.menu_rounding = 10.0.into();
+    v.window_shadow = dialog_shadow(dark);
+    v.popup_shadow = dialog_shadow(dark);
     v.interact_cursor = Some(egui::CursorIcon::PointingHand);
     v.indent_has_left_vline = false;
     v.selection.bg_fill = p.accent;
@@ -144,26 +143,29 @@ pub fn apply(ctx: &egui::Context, dark: bool) {
         &mut v.widgets.active,
         &mut v.widgets.open,
     ] {
-        widget.bg_fill = p.inset;
+        widget.bg_fill = p.surface;
         widget.weak_bg_fill = p.surface;
         widget.bg_stroke = Stroke::new(1.0_f32, p.border);
         widget.fg_stroke = Stroke::new(1.5_f32, p.text);
-        widget.rounding = 10.0.into();
+        widget.rounding = 8.0.into();
         widget.expansion = 0.0;
     }
     v.widgets.noninteractive.bg_stroke = Stroke::new(1.0_f32, p.rule);
     v.widgets.hovered.bg_fill = p.hover;
     v.widgets.hovered.weak_bg_fill = p.hover;
     v.widgets.hovered.bg_stroke = Stroke::new(1.5_f32, p.border);
-    v.widgets.active.weak_bg_fill = p.inset;
+    v.widgets.active.weak_bg_fill = p.tint;
     v.widgets.active.bg_stroke = Stroke::new(2.0_f32, p.progress);
     v.widgets.open.bg_stroke = Stroke::new(2.0_f32, p.progress);
     ctx.set_visuals(v);
     ctx.style_mut(|style| {
         style.spacing.item_spacing = egui::vec2(8.0, 8.0);
-        style.spacing.button_padding = egui::vec2(14.0, 10.0);
-        style.spacing.interact_size = egui::vec2(44.0, 44.0);
+        style.spacing.button_padding = egui::vec2(14.0, 8.0);
+        style.spacing.interact_size = egui::vec2(38.0, 38.0);
         style.spacing.combo_width = 150.0;
+        style.spacing.icon_width = 18.0;
+        style.spacing.icon_width_inner = 10.0;
+        style.spacing.icon_spacing = 8.0;
         style.animation_time = 0.0;
         style.text_styles = [
             (TextStyle::Heading, heading_font(24.0)),
@@ -176,12 +178,12 @@ pub fn apply(ctx: &egui::Context, dark: bool) {
     });
 }
 
-fn clay_shadow(dark: bool) -> egui::epaint::Shadow {
+fn dialog_shadow(dark: bool) -> egui::epaint::Shadow {
     egui::epaint::Shadow {
-        offset: egui::vec2(4.0, 6.0),
-        blur: 14.0,
+        offset: egui::vec2(0.0, 10.0),
+        blur: 32.0,
         spread: 0.0,
-        color: Color32::from_black_alpha(if dark { 65 } else { 28 }),
+        color: Color32::from_black_alpha(if dark { 130 } else { 55 }),
     }
 }
 
@@ -238,6 +240,38 @@ pub enum Action {
     Danger,
 }
 
+/// Shortest side of a text button or field.
+pub const CONTROL: f32 = 38.0;
+
+fn style_action(ui: &mut egui::Ui, action: Action) {
+    let p = Palette::of(ui);
+    let widgets = &mut ui.visuals_mut().widgets;
+    if matches!(action, Action::Primary) {
+        for (widget, fill) in [
+            (&mut widgets.inactive, p.accent),
+            (&mut widgets.hovered, p.accent_hover),
+            (&mut widgets.active, p.accent_pressed),
+        ] {
+            widget.weak_bg_fill = fill;
+            widget.bg_stroke = Stroke::NONE;
+            widget.fg_stroke = Stroke::new(1.5_f32, p.on_accent);
+        }
+        widgets.active.bg_stroke = Stroke::new(2.0_f32, p.on_accent);
+    } else {
+        // The label identifies the button, so its outline can stay quiet.
+        widgets.inactive.bg_stroke = Stroke::new(1.0_f32, p.rule);
+        widgets.hovered.bg_stroke = Stroke::new(1.0_f32, p.rule);
+    }
+}
+
+fn action_color(p: &Palette, action: Action) -> Color32 {
+    match action {
+        Action::Primary => p.on_accent,
+        Action::Danger => p.danger,
+        Action::Normal => p.text,
+    }
+}
+
 pub fn button(
     ui: &mut egui::Ui,
     key: impl std::hash::Hash,
@@ -245,32 +279,44 @@ pub fn button(
     enabled: bool,
     action: Action,
 ) -> egui::Response {
+    action_button(ui, key, None, text, enabled, action)
+}
+
+/// Text button with a leading glyph tinted to match its label.
+pub fn icon_text_button(
+    ui: &mut egui::Ui,
+    key: impl std::hash::Hash,
+    texture: &egui::TextureHandle,
+    text: &str,
+    enabled: bool,
+    action: Action,
+) -> egui::Response {
+    action_button(ui, key, Some(texture), text, enabled, action)
+}
+
+fn action_button(
+    ui: &mut egui::Ui,
+    key: impl std::hash::Hash,
+    texture: Option<&egui::TextureHandle>,
+    text: &str,
+    enabled: bool,
+    action: Action,
+) -> egui::Response {
     let p = Palette::of(ui);
+    let color = action_color(&p, action);
     let previous_visuals = ui.visuals().clone();
-    if matches!(action, Action::Primary) {
-        let widgets = &mut ui.visuals_mut().widgets;
-        for (widget, fill) in [
-            (&mut widgets.inactive, p.accent),
-            (&mut widgets.hovered, p.accent_hover),
-            (&mut widgets.active, p.accent_pressed),
-        ] {
-            widget.weak_bg_fill = fill;
-            widget.bg_stroke = Stroke::new(1.0_f32, p.progress);
-            widget.fg_stroke = Stroke::new(1.5_f32, p.on_accent);
-        }
-        widgets.active.bg_stroke = Stroke::new(2.0_f32, p.on_accent);
-    }
-    let text = if matches!(action, Action::Danger) {
-        RichText::new(text).color(p.danger)
-    } else {
-        RichText::new(text)
-    };
+    style_action(ui, action);
+    let image = texture.map(|texture| {
+        egui::Image::new(texture)
+            .fit_to_exact_size(egui::vec2(16.0, 16.0))
+            .tint(color)
+    });
     let response = ui.add_enabled(
         enabled,
-        egui::Button::new(text)
+        egui::Button::opt_image_and_text(image, Some(title(text, 14.0).color(color).into()))
             .sense(action_sense(ui.is_enabled() && enabled))
             .wrap_mode(egui::TextWrapMode::Extend)
-            .min_size(egui::vec2(44.0, 44.0)),
+            .min_size(egui::vec2(CONTROL, CONTROL)),
     );
     *ui.visuals_mut() = previous_visuals;
     if matches!(action, Action::Primary) {
@@ -280,59 +326,125 @@ pub fn button(
     response
 }
 
-/// Fixed header target: custom painting keeps the 20px icon stationary
-/// through hover, press and focus. Its name is available without a tooltip.
+pub fn paint_icon(
+    ui: &egui::Ui,
+    texture: &egui::TextureHandle,
+    center: egui::Pos2,
+    size: f32,
+    tint: Color32,
+) {
+    ui.painter().image(
+        texture.id(),
+        egui::Rect::from_center_size(center, egui::Vec2::splat(size)),
+        egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+        tint,
+    );
+}
+
+fn pointer_feedback(ui: &egui::Ui, response: egui::Response) -> egui::Response {
+    if response.enabled() {
+        response.on_hover_cursor(egui::CursorIcon::PointingHand)
+    } else {
+        if response.contains_pointer() {
+            ui.output_mut(|output| output.cursor_icon = egui::CursorIcon::NotAllowed);
+        }
+        response
+    }
+}
+
+/// 34 px icon-only target. Custom painting keeps the glyph still through
+/// hover, press and focus; `name` is both its accessible name and tooltip.
 pub fn icon_button(
     ui: &mut egui::Ui,
     key: impl std::hash::Hash,
     texture: &egui::TextureHandle,
-    tooltip: &str,
+    name: &str,
     enabled: bool,
+    action: Action,
 ) -> egui::Response {
     let p = Palette::of(ui);
     let response = ui
         .add_enabled_ui(enabled, |ui| {
             let (rect, response) =
-                ui.allocate_exact_size(egui::vec2(44.0, 44.0), action_sense(ui.is_enabled()));
+                ui.allocate_exact_size(egui::vec2(34.0, 34.0), action_sense(ui.is_enabled()));
             response.widget_info(|| {
-                egui::WidgetInfo::labeled(egui::WidgetType::Button, response.enabled(), tooltip)
+                egui::WidgetInfo::labeled(egui::WidgetType::Button, response.enabled(), name)
             });
-            let rounding = egui::Rounding::same(10.0);
-            let painter = ui.painter();
-            let pressed = response.enabled() && response.is_pointer_button_down_on();
-            if pressed {
-                painter.rect_filled(rect, rounding, p.on_accent);
-                painter.rect_stroke(rect, rounding, Stroke::new(1.0_f32, p.header_muted));
-            } else if response.hovered() {
-                painter.rect_filled(rect, rounding, p.header_hover);
+            let live = response.enabled() && response.hovered();
+            if response.enabled() && response.is_pointer_button_down_on() {
+                ui.painter().rect_filled(rect, 8.0, p.tint);
+            } else if live {
+                ui.painter().rect_filled(rect, 8.0, p.hover);
             }
             if response.enabled() && response.has_focus() {
-                painter.rect_stroke(rect, rounding, Stroke::new(2.0_f32, p.accent));
+                ui.painter().rect_stroke(rect, 8.0, Stroke::new(2.0_f32, p.progress));
             }
-            let icon_rect =
-                egui::Align2::CENTER_CENTER.align_size_within_rect(egui::vec2(20.0, 20.0), rect);
-            painter.image(
-                texture.id(),
-                icon_rect,
-                egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-                if response.enabled() {
-                    p.header_text
-                } else {
-                    p.header_muted
-                },
-            );
-            if response.enabled() {
-                response
-                    .on_hover_cursor(egui::CursorIcon::PointingHand)
-                    .on_hover_text(tooltip)
-            } else {
-                if response.contains_pointer() {
-                    ui.output_mut(|output| output.cursor_icon = egui::CursorIcon::NotAllowed);
-                }
-                response.on_disabled_hover_text(tooltip)
-            }
+            let tint = if live { action_color(&p, action) } else { p.muted };
+            paint_icon(ui, texture, rect.center(), 16.0, tint);
+            pointer_feedback(ui, response)
+                .on_hover_text(name)
+                .on_disabled_hover_text(name)
         })
         .inner;
+    track(ui.ctx(), key, &response);
+    response
+}
+
+/// Sidebar entry: glyph, label and an optional count. `selected` is `None`
+/// for plain actions and marks the current view otherwise. A `width` of
+/// `None` hugs the content for the horizontal strip on narrow windows.
+pub fn nav_item(
+    ui: &mut egui::Ui,
+    key: impl std::hash::Hash,
+    texture: &egui::TextureHandle,
+    label: &str,
+    count: Option<usize>,
+    selected: Option<bool>,
+    width: Option<f32>,
+) -> egui::Response {
+    let p = Palette::of(ui);
+    let current = selected == Some(true);
+    let (color, quiet) = match ui.visuals().override_text_color {
+        _ if current => (p.accent_text, p.accent_text),
+        Some(color) => (color, color),
+        None => (p.text, p.muted),
+    };
+    let label_galley =
+        ui.fonts(|fonts| fonts.layout_no_wrap(label.to_owned(), heading_font(14.0), color));
+    let count_galley = count.map(|count| {
+        ui.fonts(|fonts| fonts.layout_no_wrap(count.to_string(), FontId::proportional(14.0), quiet))
+    });
+    let count_width = count_galley.as_ref().map_or(0.0, |galley| galley.size().x + 8.0);
+    let width = width.unwrap_or(10.0 + 16.0 + 10.0 + label_galley.size().x + count_width + 10.0);
+    let (rect, response) =
+        ui.allocate_exact_size(egui::vec2(width, 36.0), action_sense(ui.is_enabled()));
+    let name = count.map_or_else(|| label.to_owned(), |count| format!("{label}, {count}"));
+    response.widget_info(|| match selected {
+        Some(selected) => egui::WidgetInfo::selected(
+            egui::WidgetType::SelectableLabel,
+            response.enabled(),
+            selected,
+            &name,
+        ),
+        None => egui::WidgetInfo::labeled(egui::WidgetType::Button, response.enabled(), &name),
+    });
+    if current {
+        ui.painter().rect_filled(rect, 8.0, p.tint);
+    } else if response.enabled() && response.hovered() {
+        ui.painter().rect_filled(rect, 8.0, p.hover);
+    }
+    if response.enabled() && response.has_focus() {
+        ui.painter().rect_stroke(rect, 8.0, Stroke::new(2.0_f32, p.progress));
+    }
+    let middle = rect.center().y;
+    paint_icon(ui, texture, egui::pos2(rect.left() + 18.0, middle), 16.0, quiet);
+    let text_top = middle - label_galley.size().y / 2.0;
+    ui.painter().galley(egui::pos2(rect.left() + 36.0, text_top), label_galley, color);
+    if let Some(galley) = count_galley {
+        let position = egui::pos2(rect.right() - 10.0 - galley.size().x, middle - galley.size().y / 2.0);
+        ui.painter().galley(position, galley, quiet);
+    }
+    let response = pointer_feedback(ui, response);
     track(ui.ctx(), key, &response);
     response
 }
@@ -408,63 +520,32 @@ pub fn combo_metadata(response: &egui::Response, label: &str, selected: &str) {
 
 fn paint_primary_focus(ui: &egui::Ui, response: &egui::Response, p: &Palette) {
     if response.enabled() && response.has_focus() {
-        // The inner on-accent edge contrasts with peach; the outer stroke
+        // The inner on-accent edge contrasts with the fill; the outer stroke
         // contrasts with the page surface in either theme.
         ui.painter().rect_stroke(
             response.rect.expand(3.0),
-            egui::Rounding::same(13.0),
+            egui::Rounding::same(11.0),
             Stroke::new(2.0_f32, p.progress),
         );
     }
 }
 
-/// Text button with a leading hand-drawn icon, mirroring [`button`] visuals
-/// per action. The icon texture is white, so it is tinted to match the text
-/// color: dark brown on normal buttons, on-accent brown on primary buttons.
-pub fn icon_text_button(
-    ui: &mut egui::Ui,
-    key: impl std::hash::Hash,
-    texture: &egui::TextureHandle,
-    text: &str,
-    enabled: bool,
-    action: Action,
-) -> egui::Response {
-    let p = Palette::of(ui);
-    let previous_visuals = ui.visuals().clone();
-    if matches!(action, Action::Primary) {
-        let widgets = &mut ui.visuals_mut().widgets;
-        for (widget, fill) in [
-            (&mut widgets.inactive, p.accent),
-            (&mut widgets.hovered, p.accent_hover),
-            (&mut widgets.active, p.accent_pressed),
-        ] {
-            widget.weak_bg_fill = fill;
-            widget.bg_stroke = Stroke::new(1.0_f32, p.progress);
-            widget.fg_stroke = Stroke::new(1.5_f32, p.on_accent);
-        }
-        widgets.active.bg_stroke = Stroke::new(2.0_f32, p.on_accent);
+/// Single-line text field with the shared padding.
+pub fn field(value: &mut dyn egui::TextBuffer) -> egui::TextEdit<'_> {
+    egui::TextEdit::singleline(value)
+        .margin(egui::Margin::symmetric(12.0, 9.0))
+        .vertical_align(egui::Align::Center)
+}
+
+/// Checkbox with square-ish corners, so it never reads as a radio button.
+pub fn checkbox(ui: &mut egui::Ui, enabled: bool, widget: egui::Checkbox) -> egui::Response {
+    let previous = ui.visuals().widgets.clone();
+    let widgets = &mut ui.visuals_mut().widgets;
+    for state in [&mut widgets.noninteractive, &mut widgets.inactive, &mut widgets.hovered, &mut widgets.active] {
+        state.rounding = 4.0.into();
     }
-    let tint = match action {
-        Action::Primary => p.on_accent,
-        Action::Danger => p.danger,
-        Action::Normal => p.text,
-    };
-    let text = RichText::new(text).color(tint);
-    let image = egui::Image::new(texture)
-        .fit_to_exact_size(egui::vec2(16.0, 16.0))
-        .tint(tint);
-    let response = ui.add_enabled(
-        enabled,
-        egui::Button::image_and_text(image, text)
-            .sense(action_sense(ui.is_enabled() && enabled))
-            .wrap_mode(egui::TextWrapMode::Extend)
-            .min_size(egui::vec2(44.0, 44.0)),
-    );
-    *ui.visuals_mut() = previous_visuals;
-    if matches!(action, Action::Primary) {
-        paint_primary_focus(ui, &response, &p);
-    }
-    track(ui.ctx(), key, &response);
+    let response = ui.add_enabled(enabled, widget);
+    ui.visuals_mut().widgets = previous;
     response
 }
 
@@ -550,7 +631,7 @@ mod tests {
     fn both_palettes_meet_text_and_control_contrast() {
         for dark in [false, true] {
             let p = Palette::new(dark);
-            for bg in [p.canvas, p.surface, p.inset, p.hover] {
+            for bg in [p.canvas, p.surface, p.inset, p.hover, p.tint] {
                 for fg in [p.text, p.muted, p.danger] {
                     assert!(contrast(fg, bg) >= 4.5, "dark={dark}: {fg:?} on {bg:?}");
                 }
@@ -563,21 +644,12 @@ mod tests {
             for bg in [p.accent, p.accent_hover, p.accent_pressed] {
                 assert!(contrast(p.on_accent, bg) >= 4.5, "primary, dark={dark}");
             }
-            for bg in [p.canvas, p.surface] {
+            for bg in [p.canvas, p.surface, p.hover, p.tint] {
                 assert!(
                     contrast(p.accent_text, bg) >= 4.5,
                     "accent text, dark={dark}"
                 );
             }
-            // Header band colors are identical in both themes.
-            assert!(
-                contrast(p.header_text, p.header_bg) >= 4.5,
-                "header title, dark={dark}"
-            );
-            assert!(
-                contrast(p.header_muted, p.header_bg) >= 4.5,
-                "header hint, dark={dark}"
-            );
         }
     }
 

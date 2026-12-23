@@ -39,6 +39,8 @@ pub struct Row {
     pub speed_bps: f64,
     /// Smoothed estimate based on `speed_bps`.
     pub eta: Option<Duration>,
+    /// Unix time in milliseconds, set by the engine once the file is done.
+    pub completed_at_ms: Option<i64>,
 }
 
 impl Row {
@@ -562,6 +564,7 @@ async fn emit_rows(engine: &DownloadEngine) -> Vec<Row> {
             total: it.size,
             speed_bps: 0.0,
             eta: None,
+            completed_at_ms: it.completed_at_ms.map(|ms| ms as i64),
         });
     }
     rows
@@ -713,6 +716,7 @@ async fn sampler_loop(engine: DownloadEngine, tx: mpsc::Sender<Update>, stop: Ca
                 total,
                 speed_bps: effective,
                 eta,
+                completed_at_ms: it.completed_at_ms.map(|ms| ms as i64),
             });
         }
         if tx.send(Update::Rows(rows)).is_err() {

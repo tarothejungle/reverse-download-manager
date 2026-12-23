@@ -75,7 +75,7 @@ fn header_icons_paint_focus_without_pointer_hover() {
             let output = h.frame(vec![]);
             assert_eq!(h.ctx.memory(|memory| memory.focused()), Some(control.id));
             assert!(shapes(&output).iter().any(|shape| matches!(shape,
-                Shape::Rect(rect) if rect.rect == control.rect && rect.stroke.width >= 2.0 && rect.stroke.color == Palette::new(dark).accent
+                Shape::Rect(rect) if rect.rect == control.rect && rect.stroke.width >= 2.0 && rect.stroke.color == Palette::new(dark).progress
             )), "missing visible keyboard focus: {key}, dark={dark}");
         }
     }
@@ -115,9 +115,10 @@ fn assert_disabled_icon(parent_enabled: bool, locally_enabled: bool) {
                         let response = theme::icon_button(
                             ui,
                             "disabled-icon",
-                            &icons.gear,
+                            &icons.settings,
                             "Pengaturan",
                             locally_enabled,
+                            Action::Normal,
                         );
                         assert!(
                             !response.enabled(),
@@ -315,8 +316,6 @@ fn toolbar_combos_have_names_and_unpadded_values_after_selection() {
         h.settle();
         for (key, name, value) in [
             ("sort", "Urutkan", "Terbaru"),
-            ("bulk-action", "Tindakan semua HTTP/HLS", "Tindakan semua"),
-            ("filter-status", "Filter status", "Semua"),
         ] {
             let output = h.frame(vec![]);
             let control = node(&h, &output, key);
@@ -327,18 +326,15 @@ fn toolbar_combos_have_names_and_unpadded_values_after_selection() {
         }
         h.click("sort");
         h.click(("sort-option", 2_usize));
-        h.click("filter-status");
-        h.click(("filter", 4_usize));
         let output = h.frame(vec![]);
         assert_eq!(node(&h, &output, "sort").value(), Some("Nama A-Z"));
-        assert_eq!(node(&h, &output, "filter-status").value(), Some("Gagal"));
     }
 }
 
 #[test]
 fn escape_closes_each_combo_and_returns_focus_to_its_trigger() {
     for dark in [false, true] {
-        for key in ["sort", "bulk-action", "filter-status"] {
+        for key in ["sort"] {
             let mut h = Harness::new();
             h.app.system_theme = false;
             h.app.dark = dark;
@@ -369,7 +365,7 @@ fn escape_closes_each_combo_and_returns_focus_to_its_trigger() {
 #[test]
 fn combo_keyboard_selection_closes_popup_and_restores_trigger_focus() {
     for dark in [false, true] {
-        for key in ["sort", "filter-status", "bulk-action"] {
+        for key in ["sort"] {
             let mut h = Harness::new();
             h.app.system_theme = false;
             h.app.dark = dark;
@@ -387,19 +383,13 @@ fn combo_keyboard_selection_closes_popup_and_restores_trigger_focus() {
             h.settle();
             assert!(egui::ComboBox::is_open(&h.ctx, control.id));
             h.key(egui::Key::Tab);
-            let first = match key {
-                "sort" => h.control(("sort-option", 0_usize)).id,
-                "filter-status" => h.control(("filter", 0_usize)).id,
-                _ => h.control(("bulk-option", "all-start")).id,
-            };
+            let first = h.control(("sort-option", 0_usize)).id;
             assert_eq!(
                 h.ctx.memory(|memory| memory.focused()),
                 Some(first),
                 "Tab must focus the first enabled option, not the popup area"
             );
-            if key != "bulk-action" {
-                h.key(egui::Key::Tab);
-            }
+            h.key(egui::Key::Tab);
             let output = h.frame(vec![]);
             let focused = h.ctx.memory(|memory| memory.focused());
             let focused_node = output
@@ -412,11 +402,7 @@ fn combo_keyboard_selection_closes_popup_and_restores_trigger_focus() {
                 .find(|(id, _)| Some(id.0) == focused.map(|id| id.value()))
                 .unwrap();
             assert_eq!(focused_node.1.role(), Role::Button);
-            let chosen = match key {
-                "sort" => h.control(("sort-option", 1_usize)).id,
-                "filter-status" => h.control(("filter", 3_usize)).id,
-                _ => first,
-            };
+            let chosen = h.control(("sort-option", 1_usize)).id;
             assert_eq!(focused, Some(chosen));
             h.key(egui::Key::Enter);
             h.settle();
@@ -429,11 +415,7 @@ fn combo_keyboard_selection_closes_popup_and_restores_trigger_focus() {
                 Some(control.id),
                 "{key} lost trigger focus"
             );
-            match key {
-                "sort" => assert_eq!(h.app.sort, 1),
-                "filter-status" => assert_eq!(h.app.filter, 3),
-                _ => assert!(matches!(h.commands.try_recv(), Ok(Command::Start(1)))),
-            }
+            assert_eq!(h.app.sort, 1);
             assert!(h.commands.try_recv().is_err());
         }
     }
@@ -442,49 +424,28 @@ fn combo_keyboard_selection_closes_popup_and_restores_trigger_focus() {
 #[test]
 fn main_tab_order_follows_visual_order_instead_of_panel_render_order() {
     for dark in [false, true] {
-        let mut h = Harness::new();
-        h.app.system_theme = false;
-        h.app.dark = dark;
-        h.app.rows_loaded = true;
-        let mut idle = queue();
-        idle.active.clear();
-        idle.settings.order.clear();
-        h.updates.send(Update::Queue(idle)).unwrap();
-        h.settle();
-        let expected = [
-            "settings",
-            "theme",
-            "search",
-            "sort",
-            "bulk-action",
-            "filter-status",
-            "queue-menu",
-            "browser",
-            "add",
-            "empty-add",
-        ];
-        let mut actual = Vec::new();
-        for _ in &expected {
-            h.key(egui::Key::Tab);
+        for (width, narrow) in [(1100.0, false), (600.0, true)] {
+            let mut h = Harness::new();
+            h.app.system_theme = false;
+            h.app.dark = dark;
+            h.app.rows_loaded = true;
+            h.size.x = width;
+            h.updates.send(Update::Queue(queue())).unwrap();
             h.settle();
-            let focused = h.ctx.memory(|memory| memory.focused());
-            actual.push(
-                expected
-                    .iter()
-                    .find(|key| Some(h.control(**key).id) == focused)
-                    .copied()
-                    .unwrap_or("untracked"),
-            );
-        }
-        assert_eq!(actual, expected, "dark={dark}");
-        h.key(egui::Key::Tab);
-        assert_eq!(
-            h.ctx.memory(|m| m.focused()),
-            Some(h.control("settings").id)
-        );
-        for key in expected.iter().rev() {
-            tab(&mut h, true);
-            assert_eq!(h.ctx.memory(|m| m.focused()), Some(h.control(*key).id));
+            let filters: Vec<_> = (0..6_usize).map(|index| h.control(("filter", index)).id).collect();
+            let pages = [queue_button(&h), "browser", "settings", "theme"].map(|key| h.control(key).id);
+            let mut expected = if narrow { pages.to_vec() } else { filters.clone() };
+            expected.extend(if narrow { filters } else { pages.to_vec() });
+            expected.extend(["search", "sort", "add", "empty-add"].map(|key| h.control(key).id));
+            for id in &expected {
+                tab(&mut h, false);
+                assert_eq!(h.ctx.memory(|m| m.focused()), Some(*id), "dark={dark}, width={width}");
+            }
+            tab(&mut h, false);
+            for id in std::iter::once(&expected[0]).chain(expected.iter().rev()) {
+                assert_eq!(h.ctx.memory(|m| m.focused()), Some(*id), "dark={dark}, width={width}");
+                tab(&mut h, true);
+            }
         }
     }
 }
@@ -504,49 +465,6 @@ fn tab(h: &mut Harness, backwards: bool) {
         }]);
     }
     h.settle();
-}
-
-#[test]
-fn bulk_popup_skips_disabled_options_and_cycles_a_single_enabled_option() {
-    for dark in [false, true] {
-        let mut h = Harness::new();
-        h.app.system_theme = false;
-        h.app.dark = dark;
-        h.updates
-            .send(Update::Rows(vec![row(1, DownloadStatus::Error)]))
-            .unwrap();
-        h.settle();
-        h.click("bulk-action");
-        let option = h.control(("bulk-option", "all-retry")).id;
-        for backwards in [false, false, true, true] {
-            tab(&mut h, backwards);
-            assert_eq!(h.ctx.memory(|m| m.focused()), Some(option));
-            assert!(h.commands.try_recv().is_err());
-        }
-        h.key(egui::Key::Space);
-        assert!(matches!(h.commands.try_recv(), Ok(Command::Start(1))));
-        assert!(h.commands.try_recv().is_err());
-        assert!(!egui::ComboBox::is_open(
-            &h.ctx,
-            h.control("bulk-action").id
-        ));
-    }
-}
-
-#[test]
-fn empty_bulk_popup_keeps_focus_on_trigger_until_escape() {
-    let mut h = Harness::new();
-    h.settle();
-    let origin = h.control("bulk-action").id;
-    h.ctx.memory_mut(|m| m.request_focus(origin));
-    h.key(egui::Key::Enter);
-    for backwards in [false, true, false] {
-        tab(&mut h, backwards);
-        assert_eq!(h.ctx.memory(|m| m.focused()), Some(origin));
-    }
-    h.key(egui::Key::Escape);
-    assert_eq!(h.ctx.memory(|m| m.focused()), Some(origin));
-    assert!(h.commands.try_recv().is_err());
 }
 
 #[test]
@@ -661,7 +579,7 @@ fn video_long_result_keeps_close_reachable_and_redacts_sensitive_title() {
         assert_eq!(h.ctx.memory(|memory| memory.focused()), Some(h.control("video-close").id));
         h.settle();
         let close = h.control("video-close");
-        assert!(close.interact_rect.height() >= 40.0, "close clipped: {:?}", close.interact_rect);
+        assert!(close.interact_rect.height() >= 34.0, "close clipped: {:?}", close.interact_rect);
         h.key(egui::Key::Enter);
         assert!(!h.app.add_open);
         assert!(h.commands.try_recv().is_err());
@@ -674,7 +592,7 @@ fn tab_scrolls_offscreen_dialog_actions_into_view() {
     h.size = egui::vec2(380.0, 600.0);
     h.settle();
     h.click("settings");
-    assert!(h.control("settings-save").interact_rect.height() < 40.0);
+    assert!(h.control("settings-save").interact_rect.height() < 34.0);
     for _ in 0..24 {
         tab(&mut h, false);
         if h.ctx.memory(|m| m.focused()) == Some(h.control("settings-save").id) {
@@ -685,12 +603,12 @@ fn tab_scrolls_offscreen_dialog_actions_into_view() {
         h.ctx.memory(|m| m.focused()),
         Some(h.control("settings-save").id)
     );
-    assert!(h.control("settings-save").interact_rect.height() >= 40.0);
+    assert!(h.control("settings-save").interact_rect.height() >= 34.0);
     assert!(h.control("settings-save").rect.bottom() <= h.size.y);
 }
 
 #[test]
-fn narrow_page_actions_do_not_overlap_filter_controls() {
+fn toolbar_controls_never_overlap_with_or_without_a_selection() {
     for dark in [false, true] {
         for width in [380.0, 550.0, 650.0, 800.0, 1100.0] {
             for selected in [false, true] {
@@ -706,29 +624,18 @@ fn narrow_page_actions_do_not_overlap_filter_controls() {
                     h.app.selected.insert(1);
                 }
                 h.settle();
-                for action in ["browser", "add"] {
-                    let rect = h.control(action).rect;
-                    if width < 650.0 {
-                        assert!(
-                            rect.top() >= h.control("filter-status").rect.bottom(),
-                            "{action} overlaps filter row, dark={dark}"
-                        );
-                    }
-                    let mut others = vec![
-                        "browser",
-                        "add",
-                        "filter-status",
-                        "select-visible",
-                    ];
-                    if selected {
-                        others.extend([
-                            "selected-menu",
-                        ]);
-                    }
-                    for other in others {
-                        if action != other {
-                            assert!(!rect.intersects(h.control(other).rect), "{action} overlaps {other}, width={width}, selected={selected}, dark={dark}");
-                        }
+                let mut keys = vec![queue_button(&h), "browser", "settings", "theme", "select-visible"];
+                keys.extend_from_slice(if selected {
+                    &["selected-start", "selected-pause", "selected-remove", "selected-clear"]
+                } else {
+                    &["search", "sort", "add"]
+                });
+                for (index, key) in keys.iter().enumerate() {
+                    let rect = h.control(key).rect;
+                    assert!(rect.left() >= 0.0 && rect.right() <= width, "{key} overflows, width={width}: {rect:?}");
+                    for other in &keys[index + 1..] {
+                        assert!(!rect.shrink(0.5).intersects(h.control(other).rect.shrink(0.5)),
+                            "{key} overlaps {other}, width={width}, selected={selected}, dark={dark}");
                     }
                 }
             }
@@ -760,7 +667,7 @@ fn reopening_scrolled_dialog_reveals_initial_focus() {
             h.click(opener);
             assert_eq!(h.ctx.memory(|m| m.focused()), Some(h.control(initial).id));
             assert!(
-                h.control(initial).interact_rect.height() >= 40.0,
+                h.control(initial).interact_rect.height() >= 34.0,
                 "initial focus clipped on reopening {opener}, dark={dark}"
             );
         }
@@ -832,7 +739,7 @@ fn footer_notice_at_zoom_keeps_focused_actions_fully_visible() {
                 h.app.notice = Some("Pengaturan disimpan. Perubahan folder bawaan berlaku setelah aplikasi dibuka ulang.".into());
                 h.settle();
                 let footer =
-                    egui::containers::panel::PanelState::load(&h.ctx, egui::Id::new("app-footer"))
+                    egui::containers::panel::PanelState::load(&h.ctx, egui::Id::new("app-notice"))
                         .unwrap()
                         .rect;
                 assert!(
@@ -841,7 +748,7 @@ fn footer_notice_at_zoom_keeps_focused_actions_fully_visible() {
                 );
                 let origin = h.control("theme").id;
                 h.ctx.memory_mut(|m| m.request_focus(origin));
-                let mut keys = ["queue-menu", "add", "dismiss-notice"];
+                let mut keys = [queue_button(&h), "add", "dismiss-notice"];
                 if backwards {
                     keys.reverse();
                 }
@@ -869,7 +776,7 @@ fn footer_notice_at_zoom_keeps_focused_actions_fully_visible() {
                 assert!(h.app.notice.is_none());
                 h.settle();
                 let search = h.control("search");
-                let origin = h.control("theme").id;
+                let origin = h.control(("filter", 5_usize)).id;
                 h.ctx.memory_mut(|m| m.request_focus(origin));
                 tab(&mut h, false);
                 assert_eq!(h.ctx.memory(|m| m.focused()), Some(search.id));
@@ -899,12 +806,12 @@ fn narrow_footer_keeps_toolbar_focus_visible_after_resize() {
             "footer consumed content: search={:?}, dark={dark}",
             search.rect
         );
-        assert!(search.interact_rect.height() >= 40.0);
-        let origin = h.control("theme").id;
+        assert!(search.interact_rect.height() >= 34.0);
+        let origin = h.control(("filter", 5_usize)).id;
         h.ctx.memory_mut(|m| m.request_focus(origin));
         tab(&mut h, false);
         assert_eq!(h.ctx.memory(|m| m.focused()), Some(h.control("search").id));
-        assert!(h.control("search").interact_rect.height() >= 40.0);
+        assert!(h.control("search").interact_rect.height() >= 34.0);
     }
 }
 
@@ -914,7 +821,7 @@ fn scrolling_rows_remain_before_fixed_footer_in_tab_order() {
         let mut h = Harness::new();
         h.app.system_theme = false;
         h.app.dark = dark;
-        h.size = egui::vec2(800.0, 700.0);
+        h.size = egui::vec2(800.0, 500.0);
         h.updates
             .send(Update::Rows(
                 (1..=10).map(|id| row(id, DownloadStatus::Paused)).collect(),
@@ -922,7 +829,7 @@ fn scrolling_rows_remain_before_fixed_footer_in_tab_order() {
             .unwrap();
         h.updates.send(Update::Queue(queue())).unwrap();
         h.settle();
-        assert!(h.control(("row-body", 1_u64)).interact_rect.height() < 40.0);
+        assert!(h.control(("row-body", 1_u64)).interact_rect.height() < 34.0);
         let first = h.control(("row-select", 10_u64)).id;
         h.ctx.memory_mut(|m| m.request_focus(first));
         for id in (1_u64..=10).rev() {
@@ -935,14 +842,18 @@ fn scrolling_rows_remain_before_fixed_footer_in_tab_order() {
                 );
             }
             assert!(
-                h.control(("row-body", id)).interact_rect.height() >= 40.0,
+                h.control(("row-body", id)).interact_rect.height() >= 34.0,
                 "focused row {id} is clipped, dark={dark}"
             );
+            for key in ["inline-main", "inline-folder", "inline-remove"] {
+                tab(&mut h, false);
+                assert_eq!(h.ctx.memory(|m| m.focused()), Some(h.control((key, id)).id), "{key}: {id}");
+            }
             tab(&mut h, false);
             let next = if id > 1 {
                 h.control(("row-select", id - 1)).id
             } else {
-                h.control("settings").id
+                h.control(("filter", 0_usize)).id
             };
             assert_eq!(
                 h.ctx.memory(|m| m.focused()),
@@ -950,9 +861,9 @@ fn scrolling_rows_remain_before_fixed_footer_in_tab_order() {
                 "after row {id}, dark={dark}"
             );
         }
-        assert_eq!(h.ctx.memory(|m| m.focused()), Some(h.control("settings").id));
+        assert_eq!(h.ctx.memory(|m| m.focused()), Some(h.control(("filter", 0_usize)).id));
         for id in 1_u64..=10 {
-            for key in ["row-body", "row-select"] {
+            for key in ["inline-remove", "inline-folder", "inline-main", "row-body", "row-select"] {
                 tab(&mut h, true);
                 assert_eq!(
                     h.ctx.memory(|m| m.focused()),

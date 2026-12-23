@@ -198,9 +198,9 @@ fn narrow_toolbar_opens_browser_and_restores_keyboard_focus_on_return() {
         assert_eq!(h.ctx.memory(|memory| memory.focused()), Some(h.control("browser").id));
         assert!(!controls(&h).contains_key(&egui::Id::new("browser-back")));
         h.key(egui::Key::Tab);
-        assert_eq!(h.ctx.memory(|memory| memory.focused()), Some(h.control("add").id));
+        assert_eq!(h.ctx.memory(|memory| memory.focused()), Some(h.control("settings").id));
         h.key(egui::Key::Enter);
-        assert!(h.app.add_open);
+        assert!(h.app.settings_open);
     }
 }
 
@@ -218,13 +218,15 @@ fn browser_page_wraps_at_narrow_sizes_and_zoom_in_both_themes() {
                 .chain(std::iter::once(h.control("browser-detect")))
                 .chain(Browser::ALL.iter().map(|browser| h.control(("browser-store", *browser)))) {
                 assert!(control.rect.left() >= 0.0 && control.rect.right() <= h.size.x + 1.0, "dark={dark}, width={width}, zoom={zoom}: {:?}", control.rect);
-                assert!(control.rect.height() >= 44.0);
+                assert!(control.rect.height() >= 34.0);
             }
             let output = h.frame(vec![]);
             for shape in output.shapes {
                 if let egui::epaint::Shape::Text(text) = shape.shape {
                     // Right-aligned galleys extend left of their anchor; measure painted glyphs.
-                    let bounds = text.visual_bounding_rect();
+                    // The category strip scrolls sideways, so only its visible part counts.
+                    let bounds = text.visual_bounding_rect().intersect(shape.clip_rect);
+                    if !bounds.is_positive() { continue; }
                     assert!(bounds.left() >= 0.0 && bounds.right() <= h.size.x + 1.0,
                         "text overflows: {} dark={dark} width={width} zoom={zoom}, painted={bounds:?}", text.galley.text());
                 }

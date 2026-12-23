@@ -210,7 +210,7 @@ fn completed_double_click_in_one_frame_opens_once() {
 }
 
 #[test]
-fn completed_double_click_and_enter_open_once_without_inline_actions() {
+fn completed_double_click_and_enter_open_once_without_opening_the_menu() {
     for dark in [false, true] {
         for size in [
             egui::vec2(1100.0, 1000.0),
@@ -390,9 +390,11 @@ fn row_menu_keyboard_focus_is_contained_and_details_remove_return_to_source_row(
 }
 
 #[test]
-fn queue_dropdown_pauses_once_and_limits_live_in_settings() {
+fn queue_button_pauses_once_and_limits_live_in_settings() {
     let mut h = ready(false, egui::vec2(1100.0, 900.0));
-    h.click("queue-menu");
+    let mut running = queue();
+    running.running = true;
+    h.updates.send(Update::Queue(running)).unwrap();
     h.settle();
     h.click("queue-pause");
     assert!(matches!(h.commands.try_recv(), Ok(Command::PauseQueue)));
@@ -407,22 +409,18 @@ fn queue_dropdown_pauses_once_and_limits_live_in_settings() {
 }
 
 #[test]
-fn single_queue_dropdown_starts_once_and_has_no_separate_queue_button() {
+fn paused_queue_shows_one_button_that_starts_once() {
     for dark in [false, true] {
         let mut h = ready(dark, egui::vec2(1100.0, 900.0));
         let mut idle = queue();
         idle.running = false;
         h.updates.send(Update::Queue(idle)).unwrap();
         h.settle();
-        h.click("queue-menu");
-        h.settle();
         h.click("queue-start");
         assert!(matches!(h.commands.try_recv(), Ok(Command::StartQueue)));
         assert!(h.commands.try_recv().is_err());
         h.settle();
-        let controls = h.ctx.data(|data| data.get_temp::<theme::Controls>(egui::Id::new("rdlm-controls"))).unwrap();
-        assert!(!controls.contains_key(&egui::Id::new("queue-start")));
-        assert!(!controls.contains_key(&egui::Id::new("queue-pause")));
+        assert_eq!(queue_button(&h), "queue-start");
     }
 }
 
@@ -440,13 +438,9 @@ fn selected_menu_enqueues_only_selection_and_pause_does_not_pause_queue() {
         h.updates.send(Update::Queue(paused)).unwrap();
         h.app.selected.extend([1, 2, 3]);
         h.settle();
-        h.click("selected-menu");
-        h.settle();
         h.click("selected-start");
         assert!(matches!(h.commands.try_recv(), Ok(Command::Start(1))));
         assert!(h.commands.try_recv().is_err());
-        h.click("selected-menu");
-        h.settle();
         h.click("selected-pause");
         assert!(matches!(h.commands.try_recv(), Ok(Command::Pause(2))));
         assert!(h.commands.try_recv().is_err());
@@ -493,77 +487,36 @@ fn add_tabs_preserve_http_draft_and_do_not_start_torrent_network() {
 }
 
 #[test]
-fn wide_toolbar_keeps_navigation_right_aligned_with_filters() {
+fn wide_toolbar_stays_on_one_line_up_to_the_right_edge() {
     for dark in [false, true] {
         for width in [1100.0, 1600.0] {
             let h = ready(dark, egui::vec2(width, 900.0));
-            let filter = h.control("filter-status").rect;
+            let search = h.control("search").rect;
             let add = h.control("add").rect;
-            let browser = h.control("browser").rect;
-            assert!(
-                add.bottom() - filter.top() <= 48.0,
-                "toolbar consumed excess height: {filter:?} {add:?}"
-            );
-            assert!(filter.top() < 250.0, "toolbar pushed down: {filter:?}");
-            assert!(
-                (filter.center().y - add.center().y).abs() <= 2.0,
-                "navigation wrapped on wide window: {filter:?} {add:?}"
-            );
-            assert!(
-                add.right() > width - 40.0,
-                "primary action not at right edge: {add:?}, width={width}"
-            );
-            assert!(browser.left() > h.control("select-visible").rect.right());
+            assert!((search.center().y - add.center().y).abs() <= 2.0, "{search:?} {add:?}");
+            assert!((width - 12.0 - add.right()).abs() <= 2.0, "add not at the right edge: {add:?}, width={width}");
+            assert!(h.control("browser").rect.right() < search.left());
         }
     }
 }
 
 #[test]
-fn toolbar_footer_metadata_hold_during_repeated_resize_and_selection() {
+fn navigation_holds_during_repeated_resize() {
     for dark in [false, true] {
         let mut h = ready(dark, egui::vec2(1100.0, 1000.0));
-        h.app.selected.extend([2, 3]);
         for _ in 0..2 {
             for width in [1600.0, 1100.0, 900.0, 760.0, 550.0, 380.0, 1600.0] {
                 h.size = egui::vec2(width, 1000.0);
                 h.settle();
-                let keys = [
-                    "search",
-                    "sort",
-                    "bulk-action",
-                    "filter-status",
-                    "select-visible",
-                    "selected-menu",
-                    "browser",
-                    "add",
-                ];
-                for (index, key) in keys.iter().enumerate() {
-                    let a = h.control(key).rect;
-                    assert!(
-                        a.left() >= 0.0 && a.right() <= width,
-                        "{key} overflows: {a:?}, width={width}"
-                    );
-                    for other in &keys[index + 1..] {
-                        assert!(
-                            !a.shrink(0.5).intersects(h.control(other).rect.shrink(0.5)),
-                            "{key}/{other} overlap, width={width}"
-                        );
+                for key in ["search", "sort", "add", "browser", "settings", "theme", queue_button(&h)] {
+                    let rect = h.control(key).rect;
+                    assert!(rect.left() >= 0.0 && rect.right() <= width, "{key} overflows: {rect:?}, width={width}");
+                }
+                if width > 720.0 {
+                    for key in ["total-speed", "queue-state"] {
+                        assert!(h.control(key).rect.right() < h.control("search").rect.left());
                     }
                 }
-                let summary = h.control("footer-summary").rect;
-                let state = h.control("footer-queue").rect;
-                assert!(summary.right() <= width && state.right() <= width);
-                if width >= 1100.0 {
-                    assert!(
-                        (summary.center().y - state.center().y).abs() <= 1.0,
-                        "metadata baseline differs: {summary:?} {state:?}"
-                    );
-                    assert!(
-                        (state.right() - (width - 12.0)).abs() <= 4.0,
-                        "queue metadata is not right aligned: {state:?}, width={width}"
-                    );
-                }
-                assert!(!summary.shrink(0.5).intersects(state.shrink(0.5)));
             }
         }
     }

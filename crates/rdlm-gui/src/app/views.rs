@@ -7,22 +7,20 @@ pub(super) fn progress_bar(
     ui: &mut egui::Ui,
     width: f32,
     fraction: f32,
-    p: &Palette,
     track: egui::Color32,
+    fill: egui::Color32,
 ) {
-    let height = 7.0;
+    let height = 5.0;
     let (rect, _) =
         ui.allocate_exact_size(egui::vec2(width.max(height), height), egui::Sense::hover());
     let rounding = egui::Rounding::same(height * 0.5);
     ui.painter().rect_filled(rect, rounding, track);
-    ui.painter()
-        .rect_stroke(rect, rounding, egui::Stroke::new(1.0_f32, p.rule));
     let fill_width = progress_fill_width(rect.width(), fraction, height);
     if fill_width > 0.0 {
         ui.painter().rect_filled(
             egui::Rect::from_min_size(rect.min, egui::vec2(fill_width, rect.height())),
             rounding,
-            p.progress,
+            fill,
         );
     }
 }
@@ -38,34 +36,293 @@ pub(super) fn progress_fill_width(width: f32, fraction: f32, height: f32) -> f32
     }
 }
 
+/// Sidebar width on wide windows; narrow windows use a top bar instead.
+const SIDEBAR: f32 = 204.0;
+const NARROW: f32 = 720.0;
+
+/// Fixed cell geometry shared by the heading, HTTP rows and torrent rows, so
+/// the columns line up whatever a row contains.
+struct Cells {
+    row: egui::Rect,
+    check: egui::Rect,
+    icon: Option<egui::Rect>,
+    name: egui::Rect,
+    status: egui::Rect,
+    speed: Option<egui::Rect>,
+    actions: egui::Rect,
+}
+
+impl Cells {
+    fn new(row: egui::Rect) -> Self {
+        let actions_width = 106.0;
+        let cell = |left: f32, right: f32| {
+            egui::Rect::from_min_max(egui::pos2(left, row.top()), egui::pos2(right, row.bottom()))
+        };
+        let check = cell(row.left() + 4.0, row.left() + 38.0);
+        let right = row.right() - 8.0;
+        let actions = cell(right - actions_width, right);
+        if row.width() < 460.0 {
+            // Phone-sized windows stack the status under the name.
+            let middle = row.top() + 50.0;
+            let bottom = |rect: egui::Rect| egui::Rect::from_min_max(rect.min, egui::pos2(rect.right(), middle));
+            return Self {
+                row,
+                check: bottom(check),
+                icon: None,
+                name: bottom(cell(check.right() + 6.0, actions.left() - 8.0)),
+                status: egui::Rect::from_min_max(
+                    egui::pos2(check.right() + 6.0, middle),
+                    egui::pos2(right, row.bottom() - 6.0),
+                ),
+                speed: None,
+                actions: bottom(actions),
+            };
+        }
+        let wide = row.width() >= 700.0;
+        let speed_width = if wide { (row.width() * 0.15).max(112.0) } else { 0.0 };
+        let status_width = if wide { row.width() * 0.22 } else { 138.0 };
+        let speed_left = actions.left() - 12.0 - speed_width;
+        let status_left = speed_left - if wide { 16.0 } else { 0.0 } - status_width;
+        let icon_left = check.right() + 6.0;
+        let name_left = icon_left + if wide { 46.0 } else { 0.0 };
+        Self {
+            row,
+            check,
+            icon: wide.then(|| {
+                egui::Rect::from_center_size(
+                    egui::pos2(icon_left + 18.0, row.center().y),
+                    egui::vec2(36.0, 36.0),
+                )
+            }),
+            name: cell(name_left, status_left - 14.0),
+            status: cell(status_left, status_left + status_width),
+            speed: wide.then(|| cell(speed_left, speed_left + speed_width)),
+            actions,
+        }
+    }
+}
+
+fn stacked(width: f32) -> bool {
+    width < 460.0
+}
+
+/// Child ui inside a fixed rect; unlike `allocate_new_ui` it leaves the
+/// parent's cursor alone.
+fn cell<R>(
+    ui: &mut egui::Ui,
+    rect: egui::Rect,
+    layout: egui::Layout,
+    add: impl FnOnce(&mut egui::Ui) -> R,
+) -> R {
+    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect).layout(layout));
+    child.spacing_mut().interact_size.y = 0.0;
+    child.spacing_mut().item_spacing = egui::vec2(6.0, 0.0);
+    add(&mut child)
+}
+
+/// Row content whose ids follow the download, not its place in the list, so
+/// keyboard focus never slides onto another file when the list changes.
+fn keyed(ui: &mut egui::Ui, id: egui::Id, add: impl FnOnce(&mut egui::Ui)) {
+    let mut child = egui::Ui::new(
+        ui.ctx().clone(),
+        ui.layer_id(),
+        id,
+        egui::UiBuilder::new()
+            .max_rect(ui.available_rect_before_wrap())
+            .style(ui.style().clone()),
+    );
+    child.set_clip_rect(ui.clip_rect());
+    if !ui.is_enabled() {
+        child.disable();
+    }
+    add(&mut child);
+    ui.allocate_rect(child.min_rect(), egui::Sense::hover());
+}
+
+/// Lines of text centered vertically as one block in `rect`.
+fn lines(ui: &mut egui::Ui, rect: egui::Rect, texts: Vec<RichText>) -> Vec<egui::Response> {
+    let line = 19.0;
+    let mut top = rect.center().y - texts.len() as f32 * line / 2.0;
+    texts
+        .into_iter()
+        .map(|text| {
+            let area = egui::Rect::from_min_size(
+                egui::pos2(rect.left(), top),
+                egui::vec2(rect.width(), line),
+            );
+            top += line;
+            cell(ui, area, egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                ui.add(egui::Label::new(text).selectable(false).truncate())
+            })
+        })
+        .collect()
+}
+
+/// What the status column shows; both transfer kinds map onto it.
+struct Status<'a> {
+    icon: &'a egui::TextureHandle,
+    label: &'a str,
+    color: egui::Color32,
+    icon_color: egui::Color32,
+    /// Fraction from 0 to 1; `None` hides the percentage.
+    fraction: Option<f32>,
+    bar: Option<egui::Color32>,
+    note: Option<String>,
+    /// Right edge for the note; a failure reason borrows the empty speed cell.
+    note_right: f32,
+}
+
+fn status_cell(ui: &mut egui::Ui, rect: egui::Rect, status: Status, compact: bool) -> egui::Response {
+    let p = Palette::of(ui);
+    let bar_height = if status.bar.is_some() { 10.0 } else { 0.0 };
+    let note_height = if status.note.is_some() { 19.0 } else { 0.0 };
+    let top = rect.center().y - (20.0 + bar_height + note_height) / 2.0;
+    let line = egui::Rect::from_min_size(egui::pos2(rect.left(), top), egui::vec2(rect.width(), 20.0));
+    if let Some(fraction) = status.fraction {
+        cell(ui, line, egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.add(egui::Label::new(RichText::new(format!("{:.0}%", fraction * 100.0)).size(14.0)).selectable(false));
+        });
+    }
+    let mut left = line.left();
+    if !compact {
+        theme::paint_icon(ui, status.icon, egui::pos2(left + 7.0, line.center().y), 14.0, status.icon_color);
+        left += 20.0;
+    }
+    let reserved = if status.fraction.is_some() { 42.0 } else { 0.0 };
+    let label = egui::Rect::from_min_max(egui::pos2(left, line.top()), egui::pos2(line.right() - reserved, line.bottom()));
+    let response = cell(ui, label, egui::Layout::left_to_right(egui::Align::Center), |ui| {
+        ui.add(egui::Label::new(RichText::new(status.label).size(14.0).color(status.color)).selectable(false).truncate())
+    });
+    if let Some(fill) = status.bar {
+        let bar = egui::Rect::from_min_size(egui::pos2(rect.left(), line.bottom() + 4.0), egui::vec2(rect.width(), 5.0));
+        cell(ui, bar, egui::Layout::top_down(egui::Align::Min), |ui| {
+            progress_bar(ui, rect.width(), status.fraction.unwrap_or(0.0), p.inset, fill);
+        });
+    }
+    if let Some(note) = status.note {
+        let area = egui::Rect::from_min_size(
+            egui::pos2(rect.left(), line.bottom() + bar_height),
+            egui::vec2(status.note_right - rect.left(), note_height),
+        );
+        cell(ui, area, egui::Layout::left_to_right(egui::Align::Center), |ui| {
+            ui.add(egui::Label::new(RichText::new(&note).size(13.0).color(p.muted)).selectable(false).truncate())
+                .on_hover_text(&note);
+        });
+    }
+    response
+}
+
+/// Centered loading, empty and no-match states.
+fn placeholder(ui: &mut egui::Ui, title: &str, text: &str) {
+    ui.add_space(72.0);
+    ui.vertical_centered(|ui| {
+        ui.spacing_mut().interact_size.y = 0.0;
+        ui.label(theme::title(title, 20.0));
+        ui.set_max_width(ui.available_width().min(420.0));
+        theme::hint(ui, text);
+    });
+    ui.add_space(6.0);
+}
+
+fn centered_button(
+    ui: &mut egui::Ui,
+    key: &str,
+    icon: Option<&egui::TextureHandle>,
+    text: &str,
+    action: Action,
+) -> bool {
+    ui.vertical_centered(|ui| {
+        match icon {
+            Some(icon) => theme::icon_text_button(ui, key, icon, text, true, action),
+            None => theme::button(ui, key, text, true, action),
+        }
+        .clicked()
+    })
+    .inner
+}
+
 impl App {
-    pub(super) fn header(&mut self, ctx: &egui::Context) {
+    pub(super) fn navigation(&mut self, ctx: &egui::Context) {
         let p = Palette::new(self.dark);
         let blocked = self.dialog().is_some();
-        let compact = ctx.screen_rect().width() < 500.0;
-        egui::TopBottomPanel::top("app-header")
-            .frame(
-                egui::Frame::none()
-                    .fill(p.header_bg)
-                    .inner_margin(if compact { 10.0 } else { 16.0 }),
-            )
-            .show(ctx, |ui| {
-                if blocked {
-                    ui.disable();
-                }
-                // The row uses explicit rects: egui's sizing pass downgrades
-                // Align::Center on nested child Uis, which would give the
-                // header a different height in the two passes and shift the
-                // whole page by a few px. Fixed geometry keeps both passes
-                // identical.
-                let available = ui.available_rect_before_wrap();
-                let row =
-                    egui::Rect::from_min_size(available.min, egui::vec2(available.width(), 50.0));
-                ui.allocate_exact_size(egui::vec2(row.width(), row.height()), egui::Sense::hover());
-                ui.allocate_new_ui(egui::UiBuilder::new().max_rect(row), |ui| {
-                    self.brand(ui, row);
-                    self.header_icons(ui, row);
+        let frame = egui::Frame::none().fill(p.canvas);
+        if ctx.screen_rect().width() > NARROW {
+            egui::SidePanel::left("app-sidebar")
+                .exact_width(SIDEBAR)
+                .resizable(false)
+                .frame(frame.inner_margin(12.0))
+                .show(ctx, |ui| {
+                    if blocked {
+                        ui.disable();
+                    }
+                    self.sidebar_ui(ui);
                 });
+        } else {
+            egui::TopBottomPanel::top("app-topbar")
+                .frame(frame.inner_margin(egui::Margin::symmetric(12.0, 8.0)))
+                .show(ctx, |ui| {
+                    if blocked {
+                        ui.disable();
+                    }
+                    self.topbar_ui(ui);
+                });
+        }
+    }
+
+    fn sidebar_ui(&mut self, ui: &mut egui::Ui) {
+        // Everything has a fixed height, so the lower block can sit on the
+        // bottom edge and still scroll on short windows.
+        const LOWER: f32 = 12.0 + 28.0 + 20.0 + 8.0 + theme::CONTROL + 12.0 + 3.0 * 38.0;
+        let bottom = ui.max_rect().bottom();
+        egui::ScrollArea::vertical()
+            .id_salt("sidebar")
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                let width = ui.available_width();
+                ui.spacing_mut().item_spacing.y = 2.0;
+                let (brand, _) = ui.allocate_exact_size(egui::vec2(width, 46.0), egui::Sense::hover());
+                self.brand(ui, brand.translate(egui::vec2(8.0, 0.0)));
+                self.categories(ui, Some(width));
+                let spare = bottom - ui.cursor().top() - LOWER;
+                ui.add_space(spare.max(12.0));
+                self.queue_panel(ui, width);
+                self.page_items(ui, width);
+            });
+    }
+
+    fn topbar_ui(&mut self, ui: &mut egui::Ui) {
+        let (row, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 36.0), egui::Sense::hover());
+        self.brand(ui, row);
+        let icons = icons::Icons::of(ui.ctx());
+        cell(ui, row, egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            let (icon, label) = self.theme_look(&icons);
+            if theme::icon_button(ui, "theme", icon, label, true, Action::Normal).clicked() {
+                self.cycle_theme();
+            }
+            if theme::icon_button(ui, "settings", &icons.settings, "Pengaturan", true, Action::Normal).clicked() {
+                self.open_settings();
+            }
+            let browser = theme::icon_button(ui, "browser", &icons.browser, "Browser", true, Action::Normal);
+            self.browser_entry(browser);
+            if let Some((key, label, enabled, command)) = self.queue_action() {
+                let icon = if key == "queue-pause" { &icons.pause } else { &icons.play };
+                if theme::icon_button(ui, key, icon, label, enabled, Action::Normal).clicked() {
+                    self.bridge.send(command);
+                }
+            }
+        });
+        ui.style_mut().always_scroll_the_only_direction = true;
+        egui::ScrollArea::horizontal()
+            .id_salt("categories")
+            .auto_shrink([false, true])
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 4.0;
+                    self.categories(ui, None);
+                });
+                // Room for the scrollbar below the entries.
+                ui.add_space(6.0);
             });
     }
 
@@ -80,104 +337,162 @@ impl App {
                 egui::TextureOptions::LINEAR,
             )
         });
-        let compact = row.width() < 400.0;
-        // Logo: 30px, vertically centered on the 50px row (10px top offset).
-        let logo_rect = egui::Rect::from_min_size(
-            egui::pos2(row.left(), row.top() + 10.0),
-            egui::vec2(30.0, 30.0),
-        );
-        ui.allocate_new_ui(egui::UiBuilder::new().max_rect(logo_rect), |ui| {
-            ui.add(egui::Image::new(&*texture).fit_to_exact_size(egui::vec2(30.0, 30.0)));
-        });
-        // Text block stops before the two 44px icon buttons (96px) plus an
-        // 8px gap on the right edge.
-        let text_left = logo_rect.right() + 8.0;
-        let text_right = (row.right() - 104.0).max(text_left);
-        let text_rect = egui::Rect::from_min_max(
-            egui::pos2(text_left, row.top()),
-            egui::pos2(text_right, row.bottom()),
-        );
-        ui.allocate_new_ui(egui::UiBuilder::new().max_rect(text_rect), |ui| {
-            ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
-                ui.set_max_width(text_rect.width());
-                let p = Palette::of(ui);
-                ui.add(
-                    egui::Label::new(
-                        theme::title("Reverse Download Manager", 16.0).color(p.header_text),
-                    )
-                    .wrap(),
-                );
-                if !compact {
-                    // theme::hint would use the page muted color; the band
-                    // has its own cream tone.
-                    ui.add(
-                        egui::Label::new(
-                            RichText::new(format!("RDM · {}", env!("CARGO_PKG_VERSION")))
-                                .color(p.header_muted),
-                        )
-                        .wrap(),
-                    );
-                }
-            });
+        let center = egui::pos2(row.left() + 15.0, row.top() + 17.0);
+        theme::paint_icon(ui, texture, center, 30.0, egui::Color32::WHITE);
+        let text = egui::Rect::from_min_size(egui::pos2(row.left() + 40.0, row.top()), egui::vec2(60.0, 34.0));
+        cell(ui, text, egui::Layout::left_to_right(egui::Align::Center), |ui| {
+            ui.add(egui::Label::new(theme::title("RDM", 18.0)).selectable(false))
+                .on_hover_text(format!("Reverse Download Manager {}", env!("CARGO_PKG_VERSION")));
         });
     }
 
-    fn header_icons(&mut self, ui: &mut egui::Ui, row: egui::Rect) {
-        let icons = self
-            .icons
-            .get_or_insert_with(|| icons::Icons::load(ui.ctx()))
-            .clone();
-        // Theme icon shows the active look: sun while light, moon while dark.
-        let theme_icon = if self.dark { &icons.moon } else { &icons.sun };
-        let theme_tooltip = if self.system_theme {
-            "Tema: sistem"
-        } else if self.dark {
-            "Tema: gelap"
+    fn categories(&mut self, ui: &mut egui::Ui, width: Option<f32>) {
+        let icons = icons::Icons::of(ui.ctx());
+        for (index, label) in FILTERS {
+            let icon = [&icons.all, &icons.down, &icons.pause, &icons.check, &icons.warn, &icons.torrent][index];
+            let current = !self.browser_page && self.filter == index;
+            let count = self.filter_count(index);
+            if theme::nav_item(ui, ("filter", index), icon, label, count, Some(current), width).clicked() {
+                self.filter = index;
+                self.browser_page = false;
+            }
+        }
+    }
+
+    fn page_items(&mut self, ui: &mut egui::Ui, width: f32) {
+        let icons = icons::Icons::of(ui.ctx());
+        let browser = theme::nav_item(
+            ui, "browser", &icons.browser, "Browser", None, Some(self.browser_page), Some(width),
+        );
+        self.browser_entry(browser);
+        if theme::nav_item(ui, "settings", &icons.settings, "Pengaturan", None, None, Some(width)).clicked() {
+            self.open_settings();
+        }
+        let (icon, label) = self.theme_look(&icons);
+        if theme::nav_item(ui, "theme", icon, label, None, None, Some(width)).clicked() {
+            self.cycle_theme();
+        }
+    }
+
+    fn browser_entry(&mut self, response: egui::Response) {
+        if self.browser.focus_entry && response.enabled() {
+            response.request_focus();
+            response.scroll_to_me_animation(None, egui::style::ScrollAnimation::none());
+            self.browser.focus_entry = false;
+        }
+        if response.clicked() {
+            self.open_browser_page();
+        }
+    }
+
+    fn theme_look<'a>(&self, icons: &'a icons::Icons) -> (&'a egui::TextureHandle, &'static str) {
+        (
+            if self.dark { &icons.moon } else { &icons.sun },
+            if self.system_theme {
+                "Tema: sistem"
+            } else if self.dark {
+                "Tema: gelap"
+            } else {
+                "Tema: terang"
+            },
+        )
+    }
+
+    fn cycle_theme(&mut self) {
+        let choice = if self.system_theme {
+            self.system_theme = false;
+            self.dark = false;
+            "light"
+        } else if !self.dark {
+            self.dark = true;
+            "dark"
         } else {
-            "Tema: terang"
+            self.system_theme = true;
+            "system"
         };
-        // Two 44px targets on the right edge, 8px apart, centered on the
-        // 50px row (3px offset). Order matches the mockup: [Pengaturan][Tema].
-        let theme_rect = egui::Rect::from_min_size(
-            egui::pos2(row.right() - 44.0, row.top() + 3.0),
-            egui::vec2(44.0, 44.0),
-        );
-        let settings_rect = egui::Rect::from_min_size(
-            egui::pos2(row.right() - 96.0, row.top() + 3.0),
-            egui::vec2(44.0, 44.0),
-        );
-        ui.allocate_new_ui(egui::UiBuilder::new().max_rect(theme_rect), |ui| {
-            if theme::icon_button(ui, "theme", theme_icon, theme_tooltip, true).clicked() {
-                if self.system_theme {
-                    self.system_theme = false;
-                    self.dark = false;
-                } else if !self.dark {
-                    self.dark = true;
-                } else {
-                    self.system_theme = true;
-                }
-                if let Err(error) = std::fs::write(
-                    std::path::Path::new(&self.config_dir_str).join("ui-theme.txt"),
-                    if self.system_theme {
-                        "system"
-                    } else if self.dark {
-                        "dark"
-                    } else {
-                        "light"
-                    },
-                ) {
-                    self.notice = Some(format!("Tema belum tersimpan: {error}"));
-                }
-            }
-        });
-        ui.allocate_new_ui(egui::UiBuilder::new().max_rect(settings_rect), |ui| {
-            if theme::icon_button(ui, "settings", &icons.gear, "Pengaturan", true).clicked() {
-                self.open_settings();
-            }
-        });
+        if let Err(error) = std::fs::write(
+            std::path::Path::new(&self.config_dir_str).join("ui-theme.txt"),
+            choice,
+        ) {
+            self.notice = Some(format!("Tema belum tersimpan: {error}"));
+        }
     }
 
-    pub(super) fn footer(&mut self, ctx: &egui::Context) {
+    /// Key, label, enabled state and command of the single queue button.
+    fn queue_action(&self) -> Option<(&'static str, &'static str, bool, Command)> {
+        let queue = self.queue.as_ref()?;
+        let enabled = !queue.shutting_down;
+        Some(if queue.running && queue.last_error.is_none() {
+            ("queue-pause", "Jeda antrean", enabled, Command::PauseQueue)
+        } else if queue.settings.order.is_empty() {
+            ("queue-start", "Mulai antrean", enabled, Command::StartQueue)
+        } else {
+            ("queue-start", "Lanjutkan antrean", enabled, Command::StartQueue)
+        })
+    }
+
+    fn queue_state_text(&self) -> String {
+        let Some(queue) = &self.queue else {
+            return "Memuat antrean…".into();
+        };
+        let waiting = queue.settings.order.iter().filter(|id| !queue.active.contains(id)).count();
+        if queue.shutting_down {
+            "Antrean sedang ditutup".into()
+        } else if queue.running || !queue.active.is_empty() {
+            format!("{} aktif, {waiting} menunggu", queue.active.len())
+        } else if waiting > 0 {
+            format!("Dijeda, {waiting} menunggu")
+        } else {
+            "Antrean kosong".into()
+        }
+    }
+
+    fn total_speed(&self) -> f64 {
+        self.rows
+            .iter()
+            .filter(|row| row.status == DownloadStatus::Downloading)
+            .map(|row| row.speed_bps.max(0.0))
+            .chain(self.torrent.rows().iter().map(|row| row.download_bps.max(0.0)))
+            .sum()
+    }
+
+    fn queue_panel(&mut self, ui: &mut egui::Ui, width: f32) {
+        let p = Palette::of(ui);
+        let (rule, _) = ui.allocate_exact_size(egui::vec2(width, 10.0), egui::Sense::hover());
+        ui.painter().hline(rule.x_range(), rule.top(), egui::Stroke::new(1.0_f32, p.rule));
+        for (key, height, text) in [
+            ("total-speed", 28.0, theme::title(format!("{}/s", fmt_bytes(self.total_speed() as u64)), 22.0)),
+            ("queue-state", 20.0, RichText::new(self.queue_state_text()).size(13.0).color(p.muted)),
+        ] {
+            let (rect, _) = ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::hover());
+            let response = cell(
+                ui,
+                rect.shrink2(egui::vec2(10.0, 0.0)),
+                egui::Layout::left_to_right(egui::Align::Center),
+                |ui| ui.add(egui::Label::new(text).selectable(false).truncate()),
+            );
+            theme::track(ui.ctx(), key, &response);
+        }
+        ui.add_space(4.0);
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(width, theme::CONTROL), egui::Sense::hover());
+        if let Some((key, label, enabled, command)) = self.queue_action() {
+            let icons = icons::Icons::of(ui.ctx());
+            let icon = if key == "queue-pause" { &icons.pause } else { &icons.play };
+            let clicked = cell(
+                ui,
+                rect.shrink2(egui::vec2(8.0, 0.0)),
+                egui::Layout::left_to_right(egui::Align::Center),
+                |ui| theme::icon_text_button(ui, key, icon, label, enabled, Action::Normal).clicked(),
+            );
+            if clicked {
+                self.bridge.send(command);
+            }
+        }
+        ui.add_space(8.0);
+    }
+
+    /// Short feedback above the lower edge, gone after five seconds.
+    pub(super) fn notice_ui(&mut self, ctx: &egui::Context) {
         let notice_key = egui::Id::new("notice-expiry");
         let now = ctx.input(|input| input.time);
         if let Some(text) = self.notice.clone() {
@@ -198,163 +513,88 @@ impl App {
         } else {
             ctx.data_mut(|data| data.remove::<(String, f64)>(notice_key));
         }
+        let Some(text) = self.notice.clone() else {
+            return;
+        };
         let p = Palette::new(self.dark);
         let blocked = self.dialog().is_some();
-        let compact = ctx.screen_rect().width() < 500.0;
-        let footer_height = ctx.screen_rect().height() * 0.35;
-        egui::TopBottomPanel::bottom("app-footer")
-            .frame(
-                egui::Frame::none()
-                    .fill(p.surface)
-                    .inner_margin(if compact { 8.0 } else { 12.0 }),
-            )
+        egui::TopBottomPanel::bottom("app-notice")
+            .show_separator_line(false)
+            .frame(egui::Frame::none().fill(p.surface).inner_margin(egui::Margin::symmetric(16.0, 10.0)))
             .show(ctx, |ui| {
                 if blocked {
                     ui.disable();
                 }
-                egui::ScrollArea::vertical()
-                    .id_salt("footer-content")
-                    .max_height(footer_height)
-                    // A bottom panel starts with its previous height. Allow the
-                    // scroll viewport to grow when a new notice needs more room.
-                    .min_scrolled_height(footer_height)
-                    .show(ui, |ui| {
-                        if let Some(text) = self.notice.clone() {
-                            ui.horizontal_wrapped(|ui| {
-                                ui.label(theme::title("Catatan", 15.0));
-                                ui.add(egui::Label::new(redact_urls(&text)).wrap());
-                                if theme::button(
-                                    ui,
-                                    "dismiss-notice",
-                                    "Tutup catatan",
-                                    true,
-                                    Action::Normal,
-                                )
-                                .clicked()
-                                {
-                                    self.notice = None;
-                                }
-                            });
-                            ui.separator();
+                egui::Frame::none().fill(p.tint).rounding(10.0).inner_margin(egui::Margin::symmetric(14.0, 6.0)).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    let text = redact_urls(&text);
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let icons = icons::Icons::of(ui.ctx());
+                        if theme::icon_button(ui, "dismiss-notice", &icons.close, "Tutup catatan", true, Action::Normal).clicked() {
+                            self.notice = None;
                         }
-                        let mut summary = vec![self.integration_display()];
-                        summary.extend(self.stored_counts());
-                        let summary = summary.join(" · ");
-                        let state = self.queue_state_text();
-                        let state_width = widget_width(ui, RichText::new(&state).strong());
-                        let summary_width = widget_width(ui, RichText::new(&summary).size(12.0));
-                        let width = ui.available_width();
-                        let gap = ui.spacing().item_spacing.x;
-                        if summary_width + state_width + 24.0 <= width {
-                            ui.horizontal(|ui| {
-                                ui.allocate_ui_with_layout(
-                                    egui::vec2(width - state_width - gap, 18.0),
-                                    egui::Layout::top_down(egui::Align::Min),
-                                    |ui| {
-                                        ui.set_width(width - state_width - gap);
-                                        let response = theme::hint(ui, summary);
-                                        theme::track(ui.ctx(), "footer-summary", &response);
-                                    },
-                                );
-                                let response = ui.label(RichText::new(&state).strong());
-                                theme::track(ui.ctx(), "footer-queue", &response);
-                            });
-                        } else {
-                            let response = theme::hint(ui, summary);
-                            theme::track(ui.ctx(), "footer-summary", &response);
-                            let response =
-                                ui.add(egui::Label::new(RichText::new(state).strong()).wrap());
-                            theme::track(ui.ctx(), "footer-queue", &response);
-                        }
-                        self.queue_messages(ui);
-                        ui.add_space(4.0);
+                        ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                            ui.add(egui::Label::new(&text).truncate()).on_hover_text(&text);
+                        });
                     });
+                });
             });
     }
 
     pub(super) fn downloads_ui(&mut self, ui: &mut egui::Ui) {
-        if ui.available_width() < 650.0 {
-            let width = ui.available_width() - 12.0;
-            let id = ui.make_persistent_id(egui::Id::new("compact-workspace"));
-            self.keyboard_scroll(ui, id);
-            let out = egui::ScrollArea::vertical()
-                .id_salt("compact-workspace")
-                .auto_shrink([false, false])
-                .show(ui, |ui| {
-                    ui.set_width(width);
-                    self.downloads_content_ui(ui);
-                });
-            self.max_offset = (out.content_size.y - out.inner_rect.height()).max(0.0);
-        } else {
-            self.downloads_content_ui(ui);
-        }
-    }
-
-    fn downloads_content_ui(&mut self, ui: &mut egui::Ui) {
-        let compact = ui.available_width() < 650.0;
         let blocked = self.dialog().is_some();
-        self.filters_ui(ui);
-        self.selection_ui(ui);
-        ui.add_space(8.0);
-        if compact {
-            self.download_sections_ui(ui);
-            return;
-        }
+        self.toolbar_ui(ui);
+        ui.add_space(4.0);
+        ui.spacing_mut().item_spacing.y = 0.0;
+        self.queue_error_ui(ui);
+        self.table_heading(ui);
         let scroll_id = ui.make_persistent_id(egui::Id::new("download-workspace"));
         if !blocked {
             self.keyboard_scroll(ui, scroll_id);
         }
         let out = egui::ScrollArea::vertical()
             .id_salt("download-workspace")
-            .auto_shrink([false, compact])
-            .max_height(ui.available_height().max(40.0))
+            .auto_shrink([false, false])
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                self.download_sections_ui(ui);
+                theme::focus_group(ui.ctx(), 2);
+                self.list_ui(ui);
             });
         self.max_offset = (out.content_size.y - out.inner_rect.height()).max(0.0);
     }
 
-    fn download_sections_ui(&mut self, ui: &mut egui::Ui) {
-        theme::focus_group(ui.ctx(), 2);
+    fn list_ui(&mut self, ui: &mut egui::Ui) {
         self.torrent_review_ui(ui);
-        let torrent_count = self.filtered_torrent_count();
-        let jump_to_torrents = !self.torrent.rows().is_empty()
-            && theme::button(ui, "torrent-jump", &format!("Lihat Torrent ({torrent_count})"), true, Action::Normal).clicked();
-        ui.horizontal(|ui| {
-            if ui.available_width() < 900.0 {
-                self.select_all_checkbox(ui);
-                ui.label("Nama file");
-            }
-            ui.label(theme::title("HTTP/HLS", 18.0));
-        });
-        if ui.available_width() >= 900.0 {
-            self.table_heading(ui);
+        let rows = self.filtered_rows();
+        let torrents = self.filtered_torrents();
+        for row in &rows {
+            keyed(ui, egui::Id::new(("download-row", row.id)), |ui| self.row_ui(ui, row));
         }
-        self.download_rows_ui(ui);
-        ui.add_space(16.0);
-        self.torrent_rows_ui(ui, jump_to_torrents);
-    }
-
-    fn download_rows_ui(&mut self, ui: &mut egui::Ui) {
-        theme::focus_group(ui.ctx(), 2);
-        if !self.rows_loaded {
-            ui.label(theme::title("Memuat daftar HTTP/HLS…", 18.0));
-            theme::hint(
-                ui,
-                "Membaca unduhan dan antrean yang tersimpan di perangkat ini.",
-            );
+        for row in &torrents {
+            keyed(ui, egui::Id::new(("torrent-row", row.id)), |ui| self.torrent_list_row(ui, row));
+        }
+        self.torrent_messages_ui(ui);
+        if !rows.is_empty() || !torrents.is_empty() {
             return;
         }
-        if self.rows.is_empty() {
-            ui.add_space(24.0);
-            ui.label(theme::title("Belum ada unduhan HTTP/HLS", 22.0));
-            theme::hint(ui, "Tambahkan URL HTTP atau playlist HLS .ts tanpa enkripsi. File tetap tersimpan ketika aplikasi ditutup.");
-            if theme::button(ui, "empty-add", "Tambahkan URL", true, Action::Primary).clicked() {
+        if !self.rows_loaded {
+            placeholder(ui, "Memuat daftar unduhan…", "Membaca unduhan dan antrean yang tersimpan di perangkat ini.");
+        } else if !self.rows.is_empty() || !self.torrent.rows().is_empty() {
+            placeholder(ui, "Tidak ada yang cocok", "Ubah kata pencarian atau lihat semua unduhan. File yang sudah dicentang tetap terpilih.");
+            if centered_button(ui, "reset-filter", None, "Tampilkan semua", Action::Normal) {
+                self.search.clear();
+                self.filter = 0;
+            }
+        } else {
+            let icons = icons::Icons::of(ui.ctx());
+            placeholder(ui, "Belum ada unduhan", "Tempel tautan file, video, atau magnet untuk mulai.");
+            if centered_button(ui, "empty-add", Some(&icons.plus), "Tambah unduhan", Action::Primary) {
                 self.open_add();
             }
-            return;
         }
+    }
+
+    fn filtered_rows(&self) -> Vec<Row> {
         let mut rows: Vec<Row> = self
             .rows
             .iter()
@@ -367,20 +607,7 @@ impl App {
             2 => rows.sort_by_cached_key(|row| row.name.to_lowercase()),
             _ => rows.sort_by_key(|row| std::cmp::Reverse(row.total.unwrap_or(0))),
         }
-        if rows.is_empty() {
-            ui.add_space(16.0);
-            ui.label(theme::title("Tidak ada HTTP/HLS yang cocok", 18.0));
-            theme::hint(ui, "Pilihan dari filter lain tetap disimpan. Ubah pencarian atau tampilkan semua unduhan.");
-            if theme::button(ui, "reset-filter", "Tampilkan semua", true, Action::Normal).clicked()
-            {
-                self.search.clear();
-                self.filter = 0;
-            }
-        }
-        for row in &rows {
-            ui.push_id(row.id, |ui| self.row_ui(ui, row));
-            ui.add_space(2.0);
-        }
+        rows
     }
 
     /// R-32: egui 0.29 ScrollArea has no keyboard handling of its own, so the
@@ -413,7 +640,7 @@ impl App {
         if home || end {
             // Only the search field consumes Home/End for its text cursor;
             // buttons and empty space leave the keys free for scrolling.
-            // filters_ui stores the field id, stable across frames.
+            // toolbar_ui stores the field id, stable across frames.
             let search_id = ui
                 .ctx()
                 .data(|data| data.get_temp::<egui::Id>(egui::Id::new("rdlm-search-id")));
@@ -434,83 +661,18 @@ impl App {
         state.store(ui.ctx(), scroll_id);
     }
 
-    /// Queue state readout: bold state word plus the active/waiting counts.
-    /// No speed here; the per-row Kecepatan column already shows it. In the
-    /// footer's right-aligned (right-to-left) row the hint must be added
-    /// before the label, or the visual order reads backwards.
-    fn queue_state_text(&self) -> String {
-        let Some(queue) = self.queue.clone() else {
-            return "Memuat antrean HTTP/HLS…".into();
-        };
-        let state = if queue.shutting_down {
-            "Sedang ditutup"
-        } else if queue.running {
-            "Berjalan"
-        } else {
-            "Dijeda"
-        };
-        format!(
-            "HTTP/HLS · {state} · {} / {} aktif · {} menunggu",
-            queue.active.len(),
-            queue.settings.max_active,
-            queue
-                .settings
-                .order
-                .iter()
-                .filter(|id| !queue.active.contains(id))
-                .count()
-        )
-    }
-
-    fn queue_buttons(&mut self, ui: &mut egui::Ui) {
-        let Some(queue) = self.queue.clone() else {
+    fn queue_error_ui(&mut self, ui: &mut egui::Ui) {
+        let Some(error) = self.queue.as_ref().and_then(|queue| queue.last_error.clone()) else {
             return;
         };
-        let response = egui::ComboBox::from_id_salt("queue-menu")
-            .selected_text("Antrean")
-            .width(combo_width(ui, "Antrean"))
-            .show_ui(ui, |ui| {
-                if theme::button(
-                    ui,
-                    "queue-start",
-                    if !queue.running && !queue.settings.order.is_empty() { "Lanjutkan antrean" } else { "Mulai antrean" },
-                    !queue.shutting_down && (!queue.running || queue.last_error.is_some()),
-                    Action::Primary,
-                ).clicked() {
-                    self.bridge.send(Command::StartQueue);
-                    ui.memory_mut(|memory| memory.close_popup());
-                }
-                if theme::button(
-                    ui,
-                    "queue-pause",
-                    "Jeda antrean",
-                    !queue.shutting_down && (queue.running || !queue.active.is_empty()),
-                    Action::Normal,
-                ).clicked() {
-                    self.bridge.send(Command::PauseQueue);
-                    ui.memory_mut(|memory| memory.close_popup());
-                }
-            }).response;
-        theme::combo_metadata(&response, "Antrean", "Tindakan antrean");
-        theme::track(ui.ctx(), "queue-menu", &response);
-    }
-
-    /// Queue guidance and the stopped-queue error, left-aligned under the
-    /// footer row.
-    fn queue_messages(&mut self, ui: &mut egui::Ui) {
         let p = Palette::of(ui);
-        let Some(queue) = self.queue.clone() else {
-            return;
-        };
-        if !queue.running && !queue.settings.order.is_empty() {
-            theme::hint(ui, format!("{} unduhan menunggu. Antrean dijeda.", queue.settings.order.len()));
-        }
-        if let Some(error) = &queue.last_error {
-            ui.add_space(8.0);
-            ui.label(RichText::new("Antrean terhenti: penyimpanan gagal").color(p.danger));
-            ui.add(egui::Label::new(redact_urls(error)).wrap());
-            theme::hint(ui, "Perbaiki penyimpanan, lalu klik Mulai antrean. Item gagal tidak diulang otomatis; gunakan Coba ulang.");
-        }
+        egui::Frame::none().fill(p.tint).rounding(8.0).inner_margin(12.0).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(theme::title("Antrean terhenti: penyimpanan gagal", 14.0).color(p.danger));
+            ui.add(egui::Label::new(redact_urls(&error)).wrap());
+            theme::hint(ui, "Perbaiki penyimpanan, lalu klik Lanjutkan antrean. Item gagal tidak diulang otomatis; gunakan Coba ulang.");
+        });
+        ui.add_space(8.0);
     }
 
     pub(super) fn queue_limits_ui(&mut self, ctx: &egui::Context) {
@@ -542,371 +704,122 @@ impl App {
         }
     }
 
-    fn filters_ui(&mut self, ui: &mut egui::Ui) {
-        let icons = self
-            .icons
-            .get_or_insert_with(|| icons::Icons::load(ui.ctx()))
-            .clone();
-        let sort_width = SORTS
-            .iter()
-            .map(|label| combo_width(ui, label))
-            .fold(165.0_f32, f32::max);
-        let bulk_width = combo_width(ui, "Tindakan semua").max(185.0);
-        let reserved = sort_width + bulk_width + 2.0 * ui.spacing().item_spacing.x;
-        let wide = ui.available_width() >= reserved + 160.0;
-        let search_width = if wide {
-            ui.available_width() - reserved
+    fn toolbar_ui(&mut self, ui: &mut egui::Ui) {
+        ui.add_space(4.0);
+        if self.selected.is_empty() {
+            self.search_ui(ui);
         } else {
-            ui.available_width()
-        };
-        let layout = egui::Layout::left_to_right(egui::Align::Min).with_main_wrap(true);
-        ui.allocate_ui_with_layout(egui::vec2(ui.available_width(), 66.0), layout, |ui| {
-            let response = ui
-                .allocate_ui_with_layout(
-                    egui::vec2(search_width, 66.0),
-                    egui::Layout::top_down(egui::Align::Min),
-                    |ui| {
-                        ui.set_width(search_width);
-                        ui.spacing_mut().interact_size.y = 18.0;
-                        let label = ui.label("Cari nama atau URL");
-                        ui.add_sized(
-                            [search_width, 44.0],
-                            egui::TextEdit::singleline(&mut self.search)
-                                .hint_text("Ketik untuk menyaring daftar"),
-                        )
-                        .labelled_by(label.id)
-                    },
-                )
-                .inner;
-            theme::track(ui.ctx(), "search", &response);
-            // Keyboard scroll (views::keyboard_scroll) skips Home/End while
-            // this field holds the focus; the id is stable across frames.
-            ui.ctx()
-                .data_mut(|data| data.insert_temp(egui::Id::new("rdlm-search-id"), response.id));
-            ui.allocate_ui_with_layout(
-                egui::vec2(sort_width, 66.0),
-                egui::Layout::top_down(egui::Align::Min),
-                |ui| {
-                    ui.set_width(sort_width);
-                    ui.spacing_mut().interact_size.y = 18.0;
-                    let name = "Urutkan";
-                    let label = ui.label(name);
-                    let sort_icon = icons.sort.clone();
-                    let sort_tint = Palette::of(ui).text;
-                    let previous_sort = self.sort;
-                    let mut picked = false;
-                    let mut response = egui::ComboBox::from_id_salt("sort")
-                        .width(sort_width)
-                        .selected_text(format!("{}{}", theme::COMBO_ICON_PREFIX, SORTS[self.sort]))
-                        .icon(move |ui, rect, _visuals, _open, _above| {
-                            theme::combo_leading_icon(ui, rect, &sort_icon, sort_tint);
-                        })
-                        .show_ui(ui, |ui| {
-                            for (index, label) in SORTS.iter().enumerate() {
-                                let response = ui.selectable_value(&mut self.sort, index, *label);
-                                if response.clicked() {
-                                    picked = true;
-                                }
-                                theme::track(ui.ctx(), ("sort-option", index), &response);
-                            }
-                        })
-                        .response
-                        .labelled_by(label.id);
-                    if picked {
-                        ui.memory_mut(|memory| memory.close_popup());
-                        response.request_focus();
-                    }
-                    if self.sort != previous_sort {
-                        response.mark_changed();
-                    }
-                    theme::combo_metadata(&response, name, SORTS[self.sort]);
-                    theme::track(ui.ctx(), "sort", &response);
-                },
-            );
-            ui.allocate_ui_with_layout(
-                egui::vec2(bulk_width, 66.0),
-                egui::Layout::top_down(egui::Align::Min),
-                |ui| {
-                    ui.set_width(bulk_width);
-                    ui.spacing_mut().interact_size.y = 18.0;
-                    let name = "Tindakan semua HTTP/HLS";
-                    let label = ui.label(name);
-                    let bulk_icon = icons.bulk.clone();
-                    let bulk_tint = Palette::of(ui).text;
-                    let mut picked = false;
-                    let response = egui::ComboBox::from_id_salt("bulk-action")
-                        .width(bulk_width)
-                        .selected_text(format!("{}Tindakan semua", theme::COMBO_ICON_PREFIX))
-                        .icon(move |ui, icon_rect, _visuals, _open, _above| {
-                            theme::combo_leading_icon(ui, icon_rect, &bulk_icon, bulk_tint);
-                        })
-                        .show_ui(ui, |ui| {
-                            for (action, action_label, filter) in [
-                                ("all-start", "Mulai semua yang dijeda", 2),
-                                ("all-retry", "Coba ulang semua yang gagal", 4),
-                                ("all-pause", "Jeda semua item", 1),
-                            ] {
-                                let ids: Vec<u64> = self
-                                    .rows
-                                    .iter()
-                                    .filter(|row| {
-                                        if filter == 1 {
-                                            pausable(row)
-                                        } else {
-                                            status_matches(row, filter)
-                                        }
-                                    })
-                                    .map(|row| row.id)
-                                    .collect();
-                                let text = if ids.is_empty() {
-                                    RichText::new(action_label).weak()
-                                } else {
-                                    RichText::new(action_label)
-                                };
-                                let item = ui.add_enabled(
-                                    !ids.is_empty(),
-                                    egui::SelectableLabel::new(!ids.is_empty(), text),
-                                );
-                                theme::track(ui.ctx(), ("bulk-option", action), &item);
-                                if item.clicked() {
-                                    picked = true;
-                                    for id in ids {
-                                        self.bridge.send(if filter == 1 {
-                                            Command::Pause(id)
-                                        } else {
-                                            Command::Start(id)
-                                        });
-                                    }
-                                }
-                            }
-                        })
-                        .response
-                        .labelled_by(label.id);
-                    if picked {
-                        ui.memory_mut(|memory| memory.close_popup());
-                        response.request_focus();
-                    }
-                    theme::combo_metadata(&response, name, "Tindakan semua");
-                    theme::track(ui.ctx(), "bulk-action", &response);
-                },
-            );
-        });
+            self.selected_actions(ui);
+        }
     }
 
-    fn selection_ui(&mut self, ui: &mut egui::Ui) {
-        let icons = self
-            .icons
-            .get_or_insert_with(|| icons::Icons::load(ui.ctx()))
-            .clone();
-        let page_width = button_width(ui, "Browser")
-            + button_width(ui, "Tambah unduhan")
-            + 24.0
-            + ui.spacing().item_spacing.x;
-        let selected_width = if self.selected.is_empty() {
-            0.0
-        } else {
-            combo_width(ui, &format!("Tindakan pilihan ({})", self.selected.len()))
-                + ui.spacing().item_spacing.x
-        };
-        let filter_width = combo_width(ui, "Semua")
-            + if self.queue.is_some() {
-                combo_width(ui, "Antrean") + ui.spacing().item_spacing.x
-            } else { 0.0 }
-            + 2.0 * ui.spacing().item_spacing.x;
-        let compact = ui.available_width() < 650.0
-            || ui.available_width() < filter_width + selected_width + page_width;
-        let toolbar_width = ui.available_width();
-        ui.add_space(8.0);
-        ui.allocate_ui_with_layout(
-            egui::vec2(ui.available_width(), 44.0),
-            egui::Layout::left_to_right(egui::Align::Center).with_main_wrap(compact),
-            |ui| {
-                // Filter dropdown: Semua/Selesai/Gagal with per-option counts;
-                // running/queued/paused items stay reachable through Semua.
-                let selected_label = FILTERS
-                    .iter()
-                    .find(|(index, _)| *index == self.filter)
-                    .map(|(_, label)| *label)
-                    .unwrap_or(FILTERS[0].1);
-                // The funnel sits left of the label and the chevron keeps its
-                // right slot, matching the mockup. egui lays the selected text
-                // from the button's content edge, so the label carries a space
-                // inset to clear the funnel.
-                let funnel = icons.funnel.clone();
-                let filter_tint = Palette::of(ui).text;
-                let previous_filter = self.filter;
-                let mut picked = false;
-                let mut filter_response = egui::ComboBox::from_id_salt("filter-status")
-                    .selected_text(format!("{}{selected_label}", theme::COMBO_ICON_PREFIX))
-                    .icon(move |ui, icon_rect, _visuals, _open, _above| {
-                        theme::combo_leading_icon(ui, icon_rect, &funnel, filter_tint);
-                    })
-                    .show_ui(ui, |ui| {
-                        for (index, label) in FILTERS {
-                            let text = self.filter_count(index).map_or_else(
-                                || RichText::new(label),
-                                |count| RichText::new(format!("{label}  {count}")),
-                            );
-                            let response = ui.selectable_value(&mut self.filter, index, text);
-                            if response.clicked() {
-                                picked = true;
-                            }
-                            theme::track(ui.ctx(), ("filter", index), &response);
-                        }
-                    })
-                    .response;
-                if picked {
-                    ui.memory_mut(|memory| memory.close_popup());
-                    filter_response.request_focus();
-                }
-                if self.filter != previous_filter {
-                    filter_response.mark_changed();
-                }
-                let selected_value = FILTERS
-                    .iter()
-                    .find(|(index, _)| *index == self.filter)
-                    .unwrap_or(&FILTERS[0])
-                    .1;
-                theme::combo_metadata(&filter_response, "Filter status", selected_value);
-                theme::track(ui.ctx(), "filter-status", &filter_response);
-                if !compact {
-                    self.queue_buttons(ui);
-                }
-                if !compact && !self.selected.is_empty() {
-                    self.selected_actions(ui);
-                }
-                if !compact {
-                    ui.add_space(
-                        (ui.available_width() - page_width - ui.spacing().item_spacing.x).max(0.0),
-                    );
-                    ui.allocate_ui_with_layout(
-                        egui::vec2(page_width, 44.0),
-                        egui::Layout::left_to_right(egui::Align::Center),
-                        |ui| {
-                            ui.set_width(page_width);
-                            self.page_actions(ui, &icons);
-                        },
-                    );
-                }
-            },
-        );
-        if compact {
-            ui.set_width(toolbar_width);
+    fn search_ui(&mut self, ui: &mut egui::Ui) {
+        let icons = icons::Icons::of(ui.ctx());
+        let gap = ui.spacing().item_spacing.x;
+        let width = ui.available_width();
+        let (sort_width, add_width) = (172.0, 162.0);
+        // Narrow windows give the search field its own line.
+        let one_line = width >= 200.0 + sort_width + add_width + 2.0 * gap;
+        let search_width = if one_line { width - sort_width - add_width - 2.0 * gap } else { width };
+        let muted = Palette::of(ui).muted;
+        ui.horizontal(|ui| {
+            let search = ui.add_sized(
+                [search_width, theme::CONTROL],
+                egui::TextEdit::singleline(&mut self.search)
+                    .margin(egui::Margin { left: 38.0, right: 10.0, top: 9.0, bottom: 9.0 })
+                    .hint_text(RichText::new("Cari nama atau situs").color(muted)),
+            );
+            theme::paint_icon(ui, &icons.find, egui::pos2(search.rect.left() - 18.0, search.rect.center().y), 16.0, muted);
+            ui.ctx().accesskit_node_builder(search.id, |node| node.set_name("Cari nama atau situs"));
+            theme::track(ui.ctx(), "search", &search);
+            // Keyboard scroll skips Home/End while this field holds the focus;
+            // the id is stable across frames.
+            ui.ctx().data_mut(|data| data.insert_temp(egui::Id::new("rdlm-search-id"), search.id));
+            if one_line {
+                self.sort_ui(ui, sort_width, &icons);
+                self.add_button(ui, &icons);
+            }
+        });
+        if !one_line {
             ui.horizontal_wrapped(|ui| {
-                self.queue_buttons(ui);
-                if !self.selected.is_empty() {
-                    self.selected_actions(ui);
-                }
-            });
-            ui.set_width(toolbar_width);
-            ui.vertical(|ui| {
-                ui.set_width(toolbar_width);
-                self.page_actions(ui, &icons);
+                self.sort_ui(ui, sort_width.min(width - add_width - gap), &icons);
+                self.add_button(ui, &icons);
             });
         }
     }
 
-    fn selected_actions(&mut self, ui: &mut egui::Ui) {
-                    let label = format!("Tindakan pilihan ({})", self.selected.len());
-                    let response = egui::ComboBox::from_id_salt("selected-menu")
-                        .selected_text(&label)
-                        .width(combo_width(ui, &label))
-                        .show_ui(ui, |ui| {
-                    let can_start = self
-                        .rows
-                        .iter()
-                        .any(|row| self.selected.contains(&row.id) && startable(row));
-                    let can_pause = self
-                        .rows
-                        .iter()
-                        .any(|row| self.selected.contains(&row.id) && pausable(row));
-                    if theme::button(
-                        ui,
-                        "selected-start",
-                        "Tambahkan ke antrean",
-                        can_start,
-                        Action::Normal,
-                    )
-                    .clicked()
-                    {
-                        for row in &self.rows {
-                            if self.selected.contains(&row.id) && startable(row) {
-                                self.bridge.send(Command::Start(row.id));
-                            }
-                        }
-                        ui.memory_mut(|memory| memory.close_popup());
-                    }
-                    if theme::button(
-                        ui,
-                        "selected-pause",
-                        "Jeda unduhan",
-                        can_pause,
-                        Action::Normal,
-                    )
-                    .clicked()
-                    {
-                        for row in &self.rows {
-                            if self.selected.contains(&row.id) && pausable(row) {
-                                self.bridge.send(Command::Pause(row.id));
-                            }
-                        }
-                        ui.memory_mut(|memory| memory.close_popup());
-                    }
-                    if theme::button(
-                        ui,
-                        "selected-remove",
-                        "Hapus pilihan…",
-                        true,
-                        Action::Danger,
-                    )
-                    .clicked()
-                    {
-                        self.confirm_remove = Some(ConfirmRemove {
-                            items: self
-                                .rows
-                                .iter()
-                                .filter(|row| self.selected.contains(&row.id))
-                                .map(|row| (row.id, row.name.clone()))
-                                .collect(),
-                            delete_file: false,
-                        });
-                        ui.memory_mut(|memory| memory.close_popup());
-                    }
-                        }).response;
-                    theme::combo_metadata(&response, &label, "Tindakan untuk unduhan terpilih");
-                    theme::track(ui.ctx(), "selected-menu", &response);
+    fn add_button(&mut self, ui: &mut egui::Ui, icons: &icons::Icons) {
+        if theme::icon_text_button(ui, "add", &icons.plus, "Tambah unduhan", true, Action::Primary).clicked() {
+            self.open_add();
+        }
     }
 
-    fn page_actions(&mut self, ui: &mut egui::Ui, icons: &icons::Icons) {
-        // Narrow layouts give navigation its own row; wide layouts align
-        // it with the filters without overlapping their click targets.
-        ui.allocate_ui_with_layout(
-            egui::vec2(ui.available_width(), 44.0),
-            egui::Layout::right_to_left(egui::Align::Center).with_main_wrap(true),
-            |ui| {
-                if theme::icon_text_button(
-                    ui,
-                    "add",
-                    &icons.plus,
-                    "Tambah unduhan",
-                    true,
-                    Action::Primary,
-                )
-                .clicked()
-                {
-                    self.open_add();
+    fn sort_ui(&mut self, ui: &mut egui::Ui, width: f32, icons: &icons::Icons) {
+        let icon = icons.sort.clone();
+        let tint = Palette::of(ui).muted;
+        let previous = self.sort;
+        let mut picked = false;
+        let mut response = egui::ComboBox::from_id_salt("sort")
+            .width(width)
+            .truncate()
+            .selected_text(format!("{}{}", theme::COMBO_ICON_PREFIX, SORTS[self.sort]))
+            .icon(move |ui, rect, _visuals, _open, _above| {
+                theme::combo_leading_icon(ui, rect, &icon, tint);
+            })
+            .show_ui(ui, |ui| {
+                for (index, label) in SORTS.iter().enumerate() {
+                    let response = ui.selectable_value(&mut self.sort, index, *label);
+                    picked |= response.clicked();
+                    theme::track(ui.ctx(), ("sort-option", index), &response);
                 }
-                let browser = theme::button(ui, "browser", "Browser", true, Action::Normal);
-                if self.browser.focus_entry && browser.enabled() {
-                    browser.request_focus();
-                    browser.scroll_to_me_animation(None, egui::style::ScrollAnimation::none());
-                    self.browser.focus_entry = false;
+            })
+            .response;
+        if picked {
+            ui.memory_mut(|memory| memory.close_popup());
+            response.request_focus();
+        }
+        if self.sort != previous {
+            response.mark_changed();
+        }
+        theme::combo_metadata(&response, "Urutkan", SORTS[self.sort]);
+        theme::track(ui.ctx(), "sort", &response);
+    }
+
+    /// Replaces the search toolbar while files are ticked.
+    fn selected_actions(&mut self, ui: &mut egui::Ui) {
+        let icons = icons::Icons::of(ui.ctx());
+        let chosen = |row: &&Row, allowed: fn(&Row) -> bool| self.selected.contains(&row.id) && allowed(row);
+        let start: Vec<u64> = self.rows.iter().filter(|row| chosen(row, startable)).map(|row| row.id).collect();
+        let pause: Vec<u64> = self.rows.iter().filter(|row| chosen(row, pausable)).map(|row| row.id).collect();
+        ui.horizontal_wrapped(|ui| {
+            ui.add_space(8.0);
+            let count = ui.label(theme::title(format!("{} dipilih", self.selected.len()), 14.0));
+            theme::track(ui.ctx(), "selected-count", &count);
+            if theme::icon_text_button(ui, "selected-start", &icons.play, "Lanjutkan", !start.is_empty(), Action::Normal).clicked() {
+                for id in start {
+                    self.bridge.send(Command::Start(id));
                 }
-                if browser.clicked() {
-                    self.open_browser_page();
+            }
+            if theme::icon_text_button(ui, "selected-pause", &icons.pause, "Jeda", !pause.is_empty(), Action::Normal).clicked() {
+                for id in pause {
+                    self.bridge.send(Command::Pause(id));
                 }
-            },
-        );
+            }
+            if theme::icon_text_button(ui, "selected-remove", &icons.trash, "Hapus…", true, Action::Danger).clicked() {
+                self.confirm_remove = Some(ConfirmRemove {
+                    items: self
+                        .rows
+                        .iter()
+                        .filter(|row| self.selected.contains(&row.id))
+                        .map(|row| (row.id, row.name.clone()))
+                        .collect(),
+                    delete_file: false,
+                });
+            }
+            if theme::button(ui, "selected-clear", "Batal pilih", true, Action::Normal).clicked() {
+                self.selected.clear();
+            }
+        });
     }
 
     fn select_all_checkbox(&mut self, ui: &mut egui::Ui) {
@@ -915,8 +828,10 @@ impl App {
             .map(|row| row.id).collect();
         let count = visible.iter().filter(|id| self.selected.contains(id)).count();
         let mut all = !visible.is_empty() && count == visible.len();
-        let response = ui.add_enabled_ui(!visible.is_empty(), |ui| ui.add_sized([44.0, 44.0],
-            egui::Checkbox::without_text(&mut all).indeterminate(count > 0 && count < visible.len()))).inner;
+        let response = ui.add_enabled_ui(!visible.is_empty(), |ui| {
+            ui.centered_and_justified(|ui| theme::checkbox(ui, true,
+                egui::Checkbox::without_text(&mut all).indeterminate(count > 0 && count < visible.len()))).inner
+        }).inner;
         theme::track(ui.ctx(), "select-visible", &response);
         response.widget_info(|| egui::WidgetInfo::selected(
             egui::WidgetType::Checkbox, !visible.is_empty(), all,
@@ -930,386 +845,278 @@ impl App {
 
     fn table_heading(&mut self, ui: &mut egui::Ui) {
         let p = Palette::of(ui);
-        egui::Frame::none()
-            .fill(p.inset)
-            .inner_margin(8.0)
-            .show(ui, |ui| {
-                ui.spacing_mut().interact_size.y = 24.0;
-                let name_width =
-                    (ui.available_width() - 384.0 - 4.0 * ui.spacing().item_spacing.x).max(150.0);
-                ui.horizontal(|ui| {
-                    self.select_all_checkbox(ui);
-                    for (label, width) in [
-                        ("Nama file", name_width),
-                        ("Ukuran", 100.0),
-                        ("Status / progres", 150.0),
-                        ("Kecepatan", 90.0),
-                    ] {
-                        ui.allocate_ui_with_layout(
-                            egui::vec2(width, 24.0),
-                            egui::Layout::top_down(egui::Align::Min),
-                            |ui| {
-                                ui.set_width(width);
-                                let response =
-                                    ui.label(RichText::new(label).size(12.0).color(p.muted));
-                                theme::track(ui.ctx(), ("table-heading", label), &response);
-                            },
-                        );
-                    }
-                });
-            });
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 38.0), egui::Sense::hover());
+        let cells = Cells::new(rect);
+        cell(ui, cells.check.intersect(rect), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+            self.select_all_checkbox(ui);
+        });
+        let name_left = cells.icon.map_or(cells.name.left(), |icon| icon.left());
+        let mut columns = vec![("Nama file", name_left, cells.name.right())];
+        if !stacked(rect.width()) {
+            columns.push(("Status", cells.status.left(), cells.status.right()));
+        }
+        if let Some(speed) = cells.speed {
+            columns.push(("Kecepatan", speed.left(), speed.right()));
+        }
+        for (label, left, right) in columns {
+            let area = egui::Rect::from_min_max(egui::pos2(left, rect.top()), egui::pos2(right, rect.bottom()));
+            let response = lines(ui, area, vec![RichText::new(label).size(13.0).color(p.muted)]).remove(0);
+            theme::track(ui.ctx(), ("table-heading", label), &response);
+        }
+        ui.painter().hline(rect.x_range(), rect.bottom(), egui::Stroke::new(1.0_f32, p.rule));
     }
 
-    fn table_row(&mut self, ui: &mut egui::Ui, row: &Row) {
+    /// Reserves a row and paints its background and hairline.
+    fn row_frame(&self, ui: &mut egui::Ui, extra_line: bool, selected: bool) -> Cells {
         let p = Palette::of(ui);
-        let frame = egui::Frame::none()
-            .fill(if self.selected.contains(&row.id) {
-                p.inset
-            } else {
-                p.canvas
-            })
-            .inner_margin(8.0)
-            .show(ui, |ui| {
-                let name_width =
-                    (ui.available_width() - 384.0 - 4.0 * ui.spacing().item_spacing.x).max(150.0);
-                ui.horizontal(|ui| {
-                    let mut selected = self.selected.contains(&row.id);
-                    let checkbox =
-                        ui.add_sized([44.0, 44.0], egui::Checkbox::without_text(&mut selected));
-                    theme::track(ui.ctx(), ("row-select", row.id), &checkbox);
-                    checkbox.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Checkbox, checkbox.enabled(), selected, &row.name));
-                    if checkbox.changed() {
-                        if selected {
-                            self.selected.insert(row.id);
-                        } else {
-                            self.selected.remove(&row.id);
-                        }
-                    }
-                    let name = ui
-                        .allocate_ui_with_layout(
-                            egui::vec2(name_width, 44.0),
-                            egui::Layout::top_down(egui::Align::Min),
-                            |ui| {
-                                ui.set_width(name_width);
-                                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
-                                ui.spacing_mut().interact_size.y = 18.0;
-                                ui.spacing_mut().item_spacing.y = 4.0;
-                                let display = theme::fit_filename(ui, &row.name, name_width, 14.0);
-                                let response = ui
-                                    .label(theme::title(display, 14.0))
-                                    .on_hover_text(&row.name);
-                                theme::track(ui.ctx(), ("table-name", row.id), &response);
-                                if row.last_error.is_some() {
-                                    ui.label(
-                                        RichText::new("Gagal. Klik kanan untuk Detail.")
-                                            .size(11.0)
-                                            .color(p.danger),
-                                    );
-                                } else {
-                                    theme::hint(
-                                        ui,
-                                        format!("{} terunduh", fmt_bytes(row.downloaded)),
-                                    );
-                                }
-                                response
-                            },
-                        )
-                        .inner;
-                    checkbox.labelled_by(name.id);
-                    ui.allocate_ui_with_layout(
-                        egui::vec2(100.0, 44.0),
-                        egui::Layout::top_down(egui::Align::Min),
-                        |ui| {
-                            ui.set_width(100.0);
-                            ui.spacing_mut().interact_size.y = 18.0;
-                            let response = ui.add(
-                                egui::Label::new(
-                                    row.total
-                                        .map(fmt_bytes)
-                                        .unwrap_or_else(|| "Belum diketahui".into()),
-                                )
-                                .truncate(),
-                            );
-                            theme::track(ui.ctx(), ("table-size", row.id), &response);
-                        },
-                    );
-                    ui.allocate_ui_with_layout(
-                        egui::vec2(150.0, 44.0),
-                        egui::Layout::top_down(egui::Align::Min),
-                        |ui| {
-                            ui.set_width(150.0);
-                            ui.spacing_mut().interact_size.y = 18.0;
-                            ui.spacing_mut().item_spacing.y = 4.0;
-                            let (label, color) = match row.status {
-                                DownloadStatus::Downloading if row.downloaded == 0 => ("Menyiapkan unduhan", p.text),
-                                DownloadStatus::Downloading => ("Mengunduh", p.text),
-                                DownloadStatus::Paused => ("Dijeda", p.muted),
-                                DownloadStatus::Queued => ("Menunggu antrean", p.muted),
-                                DownloadStatus::Completed => ("Selesai", p.accent_text),
-                                DownloadStatus::Error => ("Gagal", p.danger),
-                            };
-                            ui.label(RichText::new(label).size(12.0).color(color));
-                            // The mockup shows the track on every row, including
-                            // failed ones with an unknown total; the percent text
-                            // only appears when it is known.
-                            let percent = row.percent();
-                            ui.horizontal(|ui| {
-                                progress_bar(
-                                    ui,
-                                    90.0,
-                                    percent.map_or(0.0, |value| (value / 100.0) as f32),
-                                    &p,
-                                    p.inset,
-                                );
-                                if let Some(value) = percent {
-                                    ui.label(RichText::new(format!("{value:.0}%")).size(11.0));
-                                }
-                            });
-                        },
-                    );
-                    ui.allocate_ui_with_layout(
-                        egui::vec2(90.0, 44.0),
-                        egui::Layout::top_down(egui::Align::Min),
-                        |ui| {
-                            ui.set_width(90.0);
-                            ui.spacing_mut().interact_size.y = 18.0;
-                            ui.spacing_mut().item_spacing.y = 4.0;
-                            if row.status == DownloadStatus::Downloading {
-                                ui.label(format!("{}/s", fmt_bytes(row.speed_bps.max(0.0) as u64)));
-                                theme::hint(ui, format!("Sisa {}", fmt_eta(row.eta)));
-                            } else {
-                                theme::hint(ui, "Tidak aktif");
-                            }
-                        },
-                    );
-                });
-            });
-        self.row_interaction(ui, row, frame.response.rect);
-        ui.separator();
+        let width = ui.available_width();
+        let height = if stacked(width) { 92.0 } else { 58.0 } + if extra_line { 16.0 } else { 0.0 };
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::hover());
+        if selected {
+            ui.painter().rect_filled(rect, 0.0, p.tint);
+        } else if ui.is_enabled() && ui.rect_contains_pointer(rect) {
+            ui.painter().rect_filled(rect, 0.0, p.canvas);
+        }
+        ui.painter().hline(rect.x_range(), rect.bottom(), egui::Stroke::new(1.0_f32, p.rule));
+        Cells::new(rect)
+    }
+
+    fn name_cell(&self, ui: &mut egui::Ui, cells: &Cells, icon: &egui::TextureHandle, name: &str, detail: String) -> egui::Response {
+        let p = Palette::of(ui);
+        if let Some(rect) = cells.icon {
+            ui.painter().rect_filled(rect, 8.0, p.tint);
+            theme::paint_icon(ui, icon, rect.center(), 20.0, p.accent_text);
+        }
+        let display = theme::fit_filename(ui, name, cells.name.width() - 1.0, 14.0);
+        lines(ui, cells.name, vec![theme::title(display, 14.0), RichText::new(detail).size(13.0).color(p.muted)])
+            .remove(0)
+            .on_hover_text(name)
     }
 
     fn row_ui(&mut self, ui: &mut egui::Ui, row: &Row) {
-        if ui.available_width() >= 900.0 {
-            self.table_row(ui, row);
-            return;
-        }
         let p = Palette::of(ui);
-        let row_width = ui.available_width();
-        let frame = egui::Frame::none()
-            .fill(if self.selected.contains(&row.id) {
-                p.inset
+        let icons = icons::Icons::of(ui.ctx());
+        let failed = row.status == DownloadStatus::Error;
+        let cells = self.row_frame(ui, failed, self.selected.contains(&row.id));
+        // Registered before the row's own controls, which then stay on top.
+        let gestures = egui::Rect::from_min_max(
+            egui::pos2(cells.check.right() + 4.0, cells.row.top()),
+            cells.row.max,
+        );
+        self.row_interaction(ui, row, gestures);
+
+        let size = match row.total {
+            Some(total) => Some(fmt_bytes(total)),
+            None if row.downloaded > 0 => Some(format!("{} terunduh", fmt_bytes(row.downloaded))),
+            None => None,
+        };
+        let host = source_host(&row.url);
+        let detail = size.map_or_else(
+            || format!("{host}, ukuran belum diketahui"),
+            |size| format!("{size} dari {host}"),
+        );
+        let name = self.name_cell(ui, &cells, icons.for_file(&row.name), &row.name, detail);
+        theme::track(ui.ctx(), ("table-name", row.id), &name);
+
+        cell(ui, cells.check, egui::Layout::left_to_right(egui::Align::Center), |ui| {
+            let mut selected = self.selected.contains(&row.id);
+            let checkbox = ui.centered_and_justified(|ui| theme::checkbox(ui, true, egui::Checkbox::without_text(&mut selected))).inner;
+            theme::track(ui.ctx(), ("row-select", row.id), &checkbox);
+            checkbox.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Checkbox, checkbox.enabled(), selected, &row.name));
+            if checkbox.changed() {
+                if selected {
+                    self.selected.insert(row.id);
+                } else {
+                    self.selected.remove(&row.id);
+                }
+            }
+        });
+
+        // Before the status cell, whose widget count changes with the state.
+        self.inline_actions(ui, row, cells.actions, &icons);
+
+        let done = row.status == DownloadStatus::Completed;
+        let running = row.status == DownloadStatus::Downloading;
+        let (icon, label, color, icon_color) = match row.status {
+            DownloadStatus::Downloading if row.downloaded == 0 => (&icons.down, "Menyiapkan", p.text, p.progress),
+            DownloadStatus::Downloading => (&icons.down, "Mengunduh", p.text, p.progress),
+            DownloadStatus::Paused => (&icons.pause, "Dijeda", p.text, p.muted),
+            DownloadStatus::Queued => (&icons.clock, "Menunggu", p.text, p.muted),
+            DownloadStatus::Completed => (&icons.check, "Selesai", p.text, p.accent_text),
+            DownloadStatus::Error => (&icons.warn, "Gagal", p.danger, p.danger),
+        };
+        let compact = cells.speed.is_none();
+        let note = if done {
+            row.completed_at_ms
+                .and_then(chrono::DateTime::from_timestamp_millis)
+                .map(|at| fmt_finished(at.with_timezone(&chrono::Local), chrono::Local::now()))
+        } else if failed {
+            Some(row.last_error.as_deref().map_or_else(
+                || "Klik kanan untuk membuka Detail.".into(),
+                |error| redact_urls(error).replace('\n', " "),
+            ))
+        } else {
+            None
+        };
+        // Phone-sized rows have no speed column, so the speed joins the label.
+        let joined = format!("{label}, {}/s", fmt_bytes(row.speed_bps.max(0.0) as u64));
+        let status = status_cell(ui, cells.status, Status {
+            icon,
+            label: if running && stacked(cells.row.width()) { &joined } else { label },
+            color,
+            icon_color,
+            fraction: if done { None } else { row.percent().map(|value| (value / 100.0) as f32) },
+            bar: (!done).then_some(if running { p.progress } else { p.muted }),
+            note,
+            note_right: cells.speed.filter(|_| failed).unwrap_or(cells.status).right(),
+        }, compact);
+        theme::track(ui.ctx(), ("table-status", row.id), &status);
+
+        if let (Some(rect), true) = (cells.speed, running) {
+            let speed = if row.speed_bps > 1.0 {
+                format!("{}/s", fmt_bytes(row.speed_bps as u64))
             } else {
-                p.canvas
-            })
-            .rounding(8.0)
-            .inner_margin(8.0)
-            .show(ui, |ui| {
-                ui.set_width((row_width - 16.0).max(100.0));
-                let content_width =
-                    (ui.available_width() - 44.0 - ui.spacing().item_spacing.x).max(100.0);
-                ui.horizontal_top(|ui| {
-                    let mut selected = self.selected.contains(&row.id);
-                    let checkbox =
-                        ui.add_sized([44.0, 44.0], egui::Checkbox::without_text(&mut selected));
-                    theme::track(ui.ctx(), ("row-select", row.id), &checkbox);
-                    checkbox.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Checkbox, checkbox.enabled(), selected, &row.name));
-                    if checkbox.changed() {
-                        if selected {
-                            self.selected.insert(row.id);
-                        } else {
-                            self.selected.remove(&row.id);
-                        }
-                    }
-                    let name = ui
-                        .vertical(|ui| {
-                            let width = content_width;
-                            ui.set_width(width);
-                            let display_name = theme::fit_filename(ui, &row.name, width, 17.0);
-                            let name = ui
-                                .add(egui::Label::new(theme::title(display_name, 17.0)).wrap())
-                                .on_hover_text(&row.name);
-                            ui.horizontal_wrapped(|ui| {
-                                let (status, color) = match row.status {
-                                    DownloadStatus::Downloading if row.downloaded == 0 => ("Menyiapkan unduhan", p.text),
-                                    DownloadStatus::Downloading => ("Mengunduh", p.text),
-                                    DownloadStatus::Paused => ("Dijeda", p.muted),
-                                    DownloadStatus::Queued => ("Menunggu antrean", p.muted),
-                                    DownloadStatus::Completed => ("Selesai", p.accent_text),
-                                    DownloadStatus::Error => ("Gagal", p.danger),
-                                };
-                                ui.label(RichText::new(status).color(color));
-                                if let Some(index) = self.queue.as_ref().and_then(|queue| {
-                                    queue.settings.order.iter().position(|id| *id == row.id)
-                                }) {
-                                    theme::hint(ui, format!("Urutan {}", index + 1));
-                                }
-                            });
-                            if row.last_error.is_some() {
-                                ui.add(
-                                    egui::Label::new(
-                                        RichText::new("Unduhan terhenti. Klik kanan untuk Detail.")
-                                            .color(p.danger),
-                                    )
-                                    .wrap(),
-                                );
-                            }
-                            // Same rule as the table row: the track stays
-                            // visible even when the total is unknown.
-                            let percent = row.percent();
-                            {
-                                let track = if self.selected.contains(&row.id) {
-                                    p.canvas
-                                } else {
-                                    p.inset
-                                };
-                                progress_bar(
-                                    ui,
-                                    ui.available_width(),
-                                    percent.map_or(0.0, |value| (value / 100.0) as f32),
-                                    &p,
-                                    track,
-                                );
-                            }
-                            ui.horizontal_wrapped(|ui| {
-                                theme::hint(
-                                    ui,
-                                    format!(
-                                        "{} / {}",
-                                        fmt_bytes(row.downloaded),
-                                        row.total
-                                            .map(fmt_bytes)
-                                            .unwrap_or_else(|| "ukuran belum diketahui".into())
-                                    ),
-                                );
-                                if let Some(percent) = row.percent() {
-                                    theme::hint(ui, format!("{percent:.1}%"));
-                                }
-                                if row.status == DownloadStatus::Downloading {
-                                    theme::hint(
-                                        ui,
-                                        if row.speed_bps > 1.0 {
-                                            format!("{}/s", fmt_bytes(row.speed_bps as u64))
-                                        } else {
-                                            "Mengukur kecepatan…".into()
-                                        },
-                                    );
-                                    theme::hint(ui, format!("Sisa {}", fmt_eta(row.eta)));
-                                }
-                            });
-                            name
-                        })
-                        .inner;
-                    checkbox.labelled_by(name.id);
+                "Mengukur…".into()
+            };
+            let eta = row.eta.map_or_else(|| "Sisa waktu belum ada".into(), |eta| format!("Sisa {}", fmt_eta(Some(eta))));
+            lines(ui, rect, vec![RichText::new(speed).size(14.0), RichText::new(eta).size(13.0).color(p.muted)]);
+        }
+    }
+
+    fn inline_actions(&mut self, ui: &mut egui::Ui, row: &Row, rect: egui::Rect, icons: &icons::Icons) {
+        cell(ui, rect, egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.spacing_mut().item_spacing.x = 2.0;
+            let name = &row.name;
+            if theme::icon_button(ui, ("inline-remove", row.id), &icons.trash, &format!("Hapus {name}"), true, Action::Danger).clicked() {
+                self.confirm_remove = Some(ConfirmRemove {
+                    items: vec![(row.id, name.clone())],
+                    delete_file: false,
                 });
-            });
-        self.row_interaction(ui, row, frame.response.rect);
-        ui.separator();
+            }
+            if theme::icon_button(ui, ("inline-folder", row.id), &icons.folder, &format!("Buka folder {name}"), true, Action::Normal).clicked() {
+                self.bridge.send(Command::OpenFolder(std::path::PathBuf::from(&row.folder)));
+            }
+            let (icon, label, command) = match row.status {
+                DownloadStatus::Completed => (&icons.open, "Buka", Command::OpenFile(row.id)),
+                DownloadStatus::Error => (&icons.retry, "Coba ulang", Command::Start(row.id)),
+                DownloadStatus::Paused => (&icons.play, "Lanjutkan", Command::Start(row.id)),
+                DownloadStatus::Downloading | DownloadStatus::Queued => (&icons.pause, "Jeda", Command::Pause(row.id)),
+            };
+            if theme::icon_button(ui, ("inline-main", row.id), icon, &format!("{label} {name}"), true, Action::Normal).clicked() {
+                self.bridge.send(command);
+            }
+        });
+    }
+
+    fn torrent_list_row(&mut self, ui: &mut egui::Ui, row: &crate::torrent::Row) {
+        use crate::torrent::Status as State;
+        let p = Palette::of(ui);
+        let icons = icons::Icons::of(ui.ctx());
+        let note = match row.status {
+            State::Saved => Some("Data lama belum diverifikasi ulang. Buka Kelola untuk memeriksa tanpa jaringan."),
+            State::VerifyingOffline => Some("Memeriksa file dari disk tanpa koneksi peer."),
+            State::Error => Some("Buka Kelola untuk memeriksa alasan torrent terhenti."),
+            _ => None,
+        };
+        let cells = self.row_frame(ui, false, false);
+        let size = if row.total == 0 { "Ukuran belum tersedia".into() } else { format!("{} lewat torrent", fmt_bytes(row.total)) };
+        let name = self.name_cell(ui, &cells, &icons.torrent, &row.name, size);
+        theme::track(ui.ctx(), ("torrent-list-name", row.id), &name);
+        let manage = cell(ui, cells.actions, egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            theme::button(ui, ("torrent-manage", row.id), "Kelola", true, Action::Normal)
+        });
+        if manage.clicked() {
+            self.torrent.open_row(row.id);
+        }
+        let done = matches!(row.status, State::Completed | State::Seeding);
+        let running = row.status == State::Downloading;
+        let (icon, color, icon_color) = match row.status {
+            State::Error => (&icons.warn, p.danger, p.danger),
+            State::Completed | State::Seeding => (&icons.check, p.text, p.accent_text),
+            State::Saved | State::Paused | State::OfflineIncomplete => (&icons.pause, p.text, p.muted),
+            State::Downloading => (&icons.down, p.text, p.progress),
+            State::Initializing | State::VerifyingOffline => (&icons.clock, p.text, p.muted),
+        };
+        let fraction = row.percent().filter(|_| !done).map(|percent| percent / 100.0);
+        let status = status_cell(ui, cells.status, Status {
+            icon,
+            label: if row.state == "Menyiapkan file selesai" { &row.state } else { row.status.label() },
+            color,
+            icon_color,
+            fraction,
+            bar: fraction.map(|_| if running { p.progress } else { p.muted }),
+            note: note.map(str::to_owned),
+            note_right: cells.speed.filter(|_| note.is_some() && !running).unwrap_or(cells.status).right(),
+        }, cells.speed.is_none());
+        theme::track(ui.ctx(), ("torrent-list-status", row.id), &status);
+        if let (Some(rect), true) = (cells.speed, running || row.status == State::Seeding) {
+            let line = |label: &str, speed: &str| RichText::new(format!("{label} {speed}")).size(13.0);
+            lines(ui, rect, vec![line("Unduh", &row.download_speed), line("Unggah", &row.upload_speed).color(p.muted)]);
+        }
     }
 
     fn row_actions(&mut self, ui: &mut egui::Ui, row: &Row) {
-        ui.vertical(|ui| {
-            if theme::button(
-                ui,
-                ("row-open", row.id),
-                "Buka file",
-                row.status == DownloadStatus::Completed,
-                Action::Normal,
-            )
-            .clicked()
-            {
-                self.bridge.send(Command::OpenFile(row.id));
+        let icons = icons::Icons::of(ui.ctx());
+        let danger = Palette::of(ui).danger;
+        ui.spacing_mut().item_spacing.y = 2.0;
+        // Menus shrink button padding; plain rows match the sidebar instead.
+        let item = |ui: &mut egui::Ui, key: &'static str, icon, label: &str, enabled: bool| {
+            let clicked = ui
+                .add_enabled_ui(enabled, |ui| {
+                    theme::nav_item(ui, (key, row.id), icon, label, None, None, Some(200.0)).clicked()
+                })
+                .inner;
+            if clicked {
                 ui.close_menu();
+            }
+            clicked
+        };
+        ui.vertical(|ui| {
+            let done = row.status == DownloadStatus::Completed;
+            if item(ui, "row-open", &icons.open, "Buka file", done) {
+                self.bridge.send(Command::OpenFile(row.id));
             }
             if startable(row) {
-                let label = match row.status {
-                    DownloadStatus::Error => "Coba ulang",
-                    DownloadStatus::Paused => "Lanjutkan",
-                    _ => "Mulai",
+                let (icon, label) = match row.status {
+                    DownloadStatus::Error => (&icons.retry, "Coba ulang"),
+                    DownloadStatus::Paused => (&icons.play, "Lanjutkan"),
+                    _ => (&icons.play, "Mulai"),
                 };
-                if theme::button(ui, ("row-start", row.id), label, true, Action::Normal).clicked() {
+                if item(ui, "row-start", icon, label, true) {
                     self.bridge.send(Command::Start(row.id));
-                    ui.close_menu();
                 }
             }
-            if pausable(row)
-                && theme::button(ui, ("row-pause", row.id), "Jeda", true, Action::Normal).clicked()
-            {
+            if pausable(row) && item(ui, "row-pause", &icons.pause, "Jeda", true) {
                 self.bridge.send(Command::Pause(row.id));
-                ui.close_menu();
             }
-            if theme::button(ui, ("row-details", row.id), "Detail", true, Action::Normal).clicked()
-            {
+            if item(ui, "row-details", &icons.document, "Detail", true) {
                 self.details_id = Some(row.id);
-                ui.close_menu();
             }
             ui.separator();
-            if theme::button(
-                ui,
-                ("row-folder", row.id),
-                "Buka folder",
-                true,
-                Action::Normal,
-            )
-            .clicked()
-            {
-                self.bridge
-                    .send(Command::OpenFolder(std::path::PathBuf::from(&row.folder)));
-                ui.close_menu();
+            if item(ui, "row-folder", &icons.folder, "Buka folder", true) {
+                self.bridge.send(Command::OpenFolder(std::path::PathBuf::from(&row.folder)));
             }
-            if theme::button(
-                ui,
-                ("row-copy-url", row.id),
-                "Salin URL",
-                true,
-                Action::Normal,
-            )
-            .clicked()
-            {
+            if item(ui, "row-copy-url", &icons.copy, "Salin URL", true) {
                 ui.ctx().copy_text(row.url.clone());
-                ui.close_menu();
             }
-            if theme::button(
-                ui,
-                ("row-copy-path", row.id),
-                "Salin lokasi file",
-                true,
-                Action::Normal,
-            )
-            .clicked()
-            {
+            if item(ui, "row-copy-path", &icons.copy, "Salin lokasi file", true) {
                 ui.ctx().copy_text(
-                    std::path::PathBuf::from(&row.folder)
-                        .join(&row.name)
-                        .display()
-                        .to_string(),
+                    std::path::PathBuf::from(&row.folder).join(&row.name).display().to_string(),
                 );
-                ui.close_menu();
             }
             ui.separator();
-            if theme::button(
-                ui,
-                ("row-remove", row.id),
-                "Hapus unduhan…",
-                true,
-                Action::Danger,
-            )
-            .clicked()
-            {
+            ui.visuals_mut().override_text_color = Some(danger);
+            if item(ui, "row-remove", &icons.trash, "Hapus unduhan…", true) {
                 self.confirm_remove = Some(ConfirmRemove {
                     items: vec![(row.id, row.name.clone())],
                     delete_file: false,
                 });
-                ui.close_menu();
             }
         });
     }
 
     fn row_interaction(&mut self, ui: &mut egui::Ui, row: &Row, rect: egui::Rect) {
         // Selection belongs to checkboxes; row gestures only focus, open, or show actions.
-        let rect = egui::Rect::from_min_max(
-            egui::pos2(rect.left() + 52.0 + ui.spacing().item_spacing.x, rect.top()),
-            rect.max,
-        );
         let pointer = ui
             .interact(
                 rect,
@@ -1339,7 +1146,7 @@ impl App {
         theme::track(ui.ctx(), ("row-body", row.id), &response);
         if response.has_focus() && response.enabled() {
             ui.painter().rect_stroke(
-                response.rect.shrink(1.0),
+                rect.shrink(2.0),
                 egui::Rounding::same(8.0),
                 egui::Stroke::new(2.0_f32, Palette::of(ui).progress),
             );
@@ -1379,41 +1186,4 @@ impl App {
         }
         self.row_menu = menu;
     }
-}
-
-fn text_width(ui: &egui::Ui, text: &str) -> f32 {
-    ui.fonts(|fonts| {
-        fonts
-            .layout_no_wrap(
-                text.to_owned(),
-                egui::TextStyle::Button.resolve(ui.style()),
-                Palette::of(ui).text,
-            )
-            .size()
-            .x
-    })
-}
-
-fn widget_width(ui: &egui::Ui, text: RichText) -> f32 {
-    egui::WidgetText::from(text)
-        .into_galley(
-            ui,
-            Some(egui::TextWrapMode::Extend),
-            f32::INFINITY,
-            egui::TextStyle::Body,
-        )
-        .size()
-        .x
-}
-
-fn button_width(ui: &egui::Ui, text: &str) -> f32 {
-    (text_width(ui, text) + 2.0 * ui.spacing().button_padding.x).max(44.0)
-}
-
-fn combo_width(ui: &egui::Ui, text: &str) -> f32 {
-    (text_width(ui, &format!("{}{text}", theme::COMBO_ICON_PREFIX))
-        + ui.spacing().icon_width
-        + ui.spacing().icon_spacing
-        + 2.0 * ui.spacing().button_padding.x)
-        .max(ui.spacing().combo_width)
 }

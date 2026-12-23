@@ -74,12 +74,16 @@
   const style = document.createElement('style');
   style.textContent = `
     :host { all:initial; position:fixed; top:12px; right:12px; z-index:2147483646;
-      max-width:calc(100vw - 24px); font:14px/1.4 system-ui; color-scheme:light dark; color:CanvasText }
-    header,section { background:Canvas; border:1px solid GrayText; box-shadow:0 2px 8px #0003 }
-    header { display:flex; width:fit-content; margin-left:auto; border-radius:24px; overflow:hidden }
+      max-width:calc(100vw - 24px); font:14px/1.4 'Segoe UI',system-ui,sans-serif; color-scheme:light dark; color:light-dark(#231a13,#f3ece6) }
+    header,section { background:light-dark(#fff,#1e1a17); border:1px solid light-dark(#e5ddd6,#362e28); box-shadow:0 4px 14px #0003 }
+    header { display:flex; width:fit-content; margin-left:auto; border-radius:10px; overflow:hidden }
     button { background:transparent; border:0; font:inherit; color:inherit; padding:8px 12px; cursor:pointer }
-    button:hover,button:focus-visible { outline:2px solid #c56827; outline-offset:-3px; border-radius:16px }
-    section { margin-top:5px; border-radius:12px; max-width:320px; max-height:50vh; overflow:auto; overscroll-behavior:contain }
+    button:hover { background:light-dark(#efe9e4,#2e2722) }
+    button:focus-visible { outline:2px solid light-dark(#d05806,#fcb07e); outline-offset:-2px; border-radius:8px }
+    header button:first-child { background:#fcb07e; color:#2f1c07; font-weight:600 }
+    header button:first-child:hover { background:#ffc59e }
+    header button:first-child:focus-visible { outline-color:#2f1c07 }
+    section { margin-top:6px; border-radius:10px; max-width:320px; max-height:50vh; overflow:auto; overscroll-behavior:contain }
     section button { display:block; width:100%; text-align:left; overflow-wrap:anywhere }
   `;
   const bar = document.createElement('header');
