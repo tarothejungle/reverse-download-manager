@@ -327,7 +327,7 @@ trust bawaan. Transfer peer publik belum diuji.
 ## Rujukan utama
 
 - [README backend](README.md): kontrak, storage, jaringan, batas dan bukti historis.
-- [README aplikasi](../../README.md): status rilis dan QA desktop.
+- [README aplikasi](../../README.md): fitur dan cara menjalankan.
 - `qa/torrent-native.py`, `qa/torrent_observer.py`, `qa/test_torrent_observer.py`.
 - `crates/rdlm-torrent/examples/local_fixture.rs`: seeder/probe loopback.
 
