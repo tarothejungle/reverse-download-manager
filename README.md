@@ -31,9 +31,8 @@ Kalau build sendiri, download YouTube butuh [alat tambahan](installer/stage-vide
 ## Kritik dan saran
 
 Nemu bug atau punya ide fitur? Silakan buat [issue](https://github.com/tarothejungle/reverse-download-manager/issues).
-Semua masukan diterima, termasuk kritik.
 
-Kalau melaporkan bug, sertakan versi RDM, versi Windows, dan langkah untuk memunculkan bug-nya.
+Sertakan versi RDM, versi Windows, dan langkah untuk memunculkan bug-nya dalam pelaporan.
 
 ## Lisensi
 
