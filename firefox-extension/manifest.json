@@ -1,0 +1,17 @@
+{
+  "manifest_version": 3,
+  "content_scripts": [{ "matches": ["https://www.youtube.com/*"], "js": ["youtube.js"] }],
+  "name": "RDM - Reverse Download Manager",
+  "version": "0.2.55",
+  "description": "Kirim tautan atau pilih kualitas video di RDM melalui menu klik kanan.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "rdm-firefox@rdlm.local",
+      "strict_min_version": "142.0",
+      "data_collection_permissions": { "required": ["browsingActivity"] }
+    }
+  },
+  "permissions": ["menus", "nativeMessaging", "activeTab"],
+  "background": { "scripts": ["background.js"] },
+  "action": { "default_title": "Cek koneksi RDM" }
+}

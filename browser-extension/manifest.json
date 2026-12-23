@@ -1,0 +1,17 @@
+{
+  "manifest_version": 3,
+  "content_scripts": [{ "matches": ["https://www.youtube.com/*"], "js": ["youtube.js"] }],
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAyaV+HRcz8352VZt4emDJPd/jvFwdgctASztbLxmWLU33IsnfaCT34yDa3dLyXlDsXIAviOMy3h4WWnisQo7tag8I1+BLg3g7JYBNDBXVyqkIEd5fXXyG2nWVj5tUz3QUgE6T9g3lQFSr02W9kuxsbRcRxacSwvyIxWDNO/wV5MJqDMwXqS+OJjVIWSJDf1MuBFk0juZJmYzACEqC/MTPG1i2G6FdiTH13VaJ3pgjnd1+jDy2sTMa3OjktwX4wUjRqd51d3sqoGaMjSCxsbHe6SBnDq3XBZO5KTnHI2wjwm9Tn8f9+rs9U06sgJc6QwcS7QAib6Elwt8C1x8IV6w3lQIDAQAB",
+  "name": "RDM - Reverse Download Manager",
+  "version": "0.2.55",
+  "icons": { "16": "icons/icon-16.png", "32": "icons/icon-32.png", "48": "icons/icon-48.png", "128": "icons/icon-128.png" },
+  "description": "Kirim tautan pilihan ke RDM dengan persetujuan Anda.",
+  "permissions": ["nativeMessaging", "contextMenus", "activeTab", "storage", "alarms", "downloads", "scripting", "declarativeNetRequestWithHostAccess", "webRequest", "tabs"],
+  "minimum_chrome_version": "128",
+  "optional_permissions": ["cookies"],
+  "host_permissions": ["https://drive.google.com/*"],
+  "optional_host_permissions": ["http://*/*", "https://*/*"],
+  "web_accessible_resources": [{ "resources": ["attachment-bridge.html"], "matches": ["http://*/*", "https://*/*"] }],
+  "background": { "service_worker": "background.js" },
+  "action": { "default_popup": "popup.html", "default_title": "RDM - Reverse Download Manager", "default_icon": { "16": "icons/icon-16.png", "32": "icons/icon-32.png" } }
+}

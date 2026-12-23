@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Persetujuan unduhan · RDM</title><meta name="referrer" content="no-referrer"><link rel="stylesheet" href="confirm.css"><link rel="stylesheet" href="clay.css">
+<body class="approval"><header><b>RDM</b><span>Persetujuan unduhan</span></header>
+<main><h1>Tambah unduhan</h1><p class="lead">Memeriksa status unduhan Chrome…</p>
+<div class="file"><span id="size">Memuat…</span><label for="name">Nama file</label><input id="name" maxlength="240" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false"><p id="source"></p><details><summary>URL sumber · mungkin berisi token pribadi</summary><p id="url"></p></details></div>
+<div class="destination"><label for="folder">Folder tujuan</label><input id="folder" maxlength="32767" placeholder="Folder bawaan RDM" aria-describedby="folder-help" autocomplete="off" spellcheck="false"><div class="folder-actions"><button id="browse-folder" type="button" class="secondary">Pilih folder…</button><button id="default-folder" type="button" class="quiet">Pakai bawaan</button></div><p id="folder-help" class="note">Kosongkan untuk memakai folder bawaan RDM. Pilihan ini hanya berlaku untuk unduhan ini.</p><p id="folder-status" role="status"></p></div>
+<p class="note">Klik Unduh lewat RDM mengizinkan sesi browser untuk HTTPS atau HTTP loopback lokal (localhost, 127.0.0.0/8, [::1]). Chrome meminta izin cookie bila perlu; sesi tidak disimpan ke disk.</p>
+<details class="advanced"><summary>Opsi lanjutan</summary>
+<label for="conflict">Jika tujuan sudah ada</label><select id="conflict"><option value="numbered">Simpan salinan bernomor · file lama tetap utuh</option><option value="reject">Jangan tambahkan jika sudah ada</option><option value="replace">Hapus file dan progres lama, unduh ulang</option></select>
+<label id="replace-warning" hidden><input id="replace-confirmed" type="checkbox"> Saya setuju menghapus file dan progres lama. Tidak dapat dibatalkan.</label>
+<p class="note">Salinan bernomor menjaga file lama. Penggantian file memerlukan persetujuan terpisah.</p></details>
+</main><div class="approval-bottom"><div class="actions"><button id="accept">Unduh lewat RDM</button><button id="chrome" class="secondary">Lanjut di Chrome</button><button id="cancel" class="quiet">Batalkan unduhan</button></div>
+<p id="status" role="status"></p><footer>Folder pilihan hanya dipakai RDM, bukan Chrome. Menutup jendela atau melewati 5 menit melanjutkan di Chrome, kecuali kiriman sudah diterima RDM.</footer>
+</div><script src="appearance.js"></script><script src="session-policy.js"></script><script src="confirm.js"></script></body></html>

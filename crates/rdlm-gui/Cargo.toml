@@ -1,0 +1,36 @@
+[package]
+name = "rdlm-gui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Desktop GUI built on egui/eframe: add-dialog, home list, integration settings."
+
+[dependencies]
+rdlm-core = { workspace = true }
+rdlm-server = { workspace = true }
+rdlm-torrent = { path = "../rdlm-torrent" }
+anyhow = "1"
+tokio = { workspace = true }
+tokio-util = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+eframe = "0.29"
+egui = "0.29"
+url = "2"
+rfd = { version = "=0.15.4", default-features = false, features = ["xdg-portal", "async-std"] }
+
+[target.'cfg(windows)'.dependencies]
+tray-icon = "0.21"
+windows-sys = { version = "0.60", features = ["Win32_UI_WindowsAndMessaging", "Win32_UI_Shell"] }
+
+[target.'cfg(windows)'.dev-dependencies]
+windows-sys = { version = "0.60", features = ["Win32_System_Threading"] }
+
+[dev-dependencies]
+librqbit = { version = "=9.1.0", default-features = false, features = ["rust-tls"] }
+tempfile = "3"
+tiny_http = "0.12"
+
+[[bin]]
+name = "rdlm-gui"
+path = "src/main.rs"

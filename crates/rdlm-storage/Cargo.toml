@@ -1,0 +1,11 @@
+[package]
+name = "rdlm-storage"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Transactional JSON persistence for the reverse download manager (tmp write + atomic replace)."
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+windows-sys = { workspace = true }
