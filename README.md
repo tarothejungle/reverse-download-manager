@@ -28,6 +28,13 @@ cargo run --release -p rdlm-gui
 Buat ekstensi browser, ikuti [panduan ini](browser-extension/README.md#pemasangan-pengembangan-lokal).
 Kalau build sendiri, download YouTube butuh [alat tambahan](installer/stage-video.ps1). Di installer sudah termasuk.
 
+## Kritik dan saran
+
+Nemu bug atau punya ide fitur? Silakan buat [issue](https://github.com/tarothejungle/reverse-download-manager/issues).
+Semua masukan diterima, termasuk kritik.
+
+Kalau melaporkan bug, sertakan versi RDM, versi Windows, dan langkah untuk memunculkan bug-nya.
+
 ## Lisensi
 
 [GPL-3.0](LICENSE). Sebagian cara kerja mesin download dan integrasi browsernya
