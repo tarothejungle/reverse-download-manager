@@ -11,9 +11,12 @@ Download manager buat Windows, dibuat pakai Rust.
 - Video YouTube dan streaming `.m3u8`
 - Tangkap download langsung dari Chrome, Edge, atau Brave
 
-## Cara coba
+## Download
 
-Installer belum dirilis, jadi untuk sekarang build sendiri dulu.
+Ambil installer terbaru di [halaman Releases](https://github.com/tarothejungle/reverse-download-manager/releases/latest).
+
+## Build sendiri
+
 Pastikan [Rust](https://rustup.rs) sudah terpasang, lalu:
 
 ```powershell
@@ -23,7 +26,7 @@ cargo run --release -p rdlm-gui
 ```
 
 Buat ekstensi browser, ikuti [panduan ini](browser-extension/README.md#pemasangan-pengembangan-lokal).
-Download YouTube masih butuh [alat tambahan](installer/stage-video.ps1) yang tidak ikut di repo ini.
+Kalau build sendiri, download YouTube butuh [alat tambahan](installer/stage-video.ps1). Di installer sudah termasuk.
 
 ## Lisensi
 
