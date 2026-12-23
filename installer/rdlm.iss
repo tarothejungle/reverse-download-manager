@@ -50,6 +50,8 @@ Source: "browser-stores.json"; DestDir: "{app}\installer"; Flags: ignoreversion
 Source: "register-chrome.ps1"; DestDir: "{app}\installer"; Flags: ignoreversion
 Source: "register-firefox.ps1"; DestDir: "{app}\installer"; Flags: ignoreversion
 Source: "..\firefox-extension\*"; DestDir: "{app}\firefox-extension"; Excludes: "*.test.*,README.md"; Flags: ignoreversion recursesubdirs
+Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\LICENSES\Apache-2.0.txt"; DestDir: "{app}\LICENSES"; Flags: ignoreversion
 Source: "..\browser-extension\*"; DestDir: "{app}\browser-extension"; Excludes: "*.test.*,README.md"; Flags: ignoreversion recursesubdirs
 [Tasks]
 Name: "browserchrome"; Description: "Tawarkan ekstensi Chrome"; Flags: unchecked; Check: ChromeStoreReady
