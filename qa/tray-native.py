@@ -1,4 +1,4 @@
-"""Exercise RDLM tray lifecycle against an isolated config, not user downloads."""
+"""Exercise RDM tray lifecycle against an isolated config, not user downloads."""
 import ctypes
 import json
 import os
@@ -8,10 +8,10 @@ import tempfile
 import time
 from pywinauto import Desktop
 
-exe = Path(__file__).resolve().parents[1] / 'target/debug/rdlm-gui.exe'
-root = Path(tempfile.mkdtemp(prefix='rdlm-tray-qa-'))
+exe = Path(__file__).resolve().parents[1] / 'target/debug/rdm-gui.exe'
+root = Path(tempfile.mkdtemp(prefix='rdm-tray-qa-'))
 (root / 'settings.json').write_text(json.dumps({'apiEnabled': False}))
-env = dict(os.environ, RDLM_CONFIG_DIR=str(root))
+env = dict(os.environ, RDM_CONFIG_DIR=str(root))
 process = subprocess.Popen([str(exe)], env=env)
 try:
     window = Desktop(backend='win32').window(process=process.pid, title_re='Reverse Download Manager.*')
@@ -27,7 +27,7 @@ try:
     taskbars = desktop.windows(class_name='Shell_TrayWnd')
     if not taskbars:
         print('SKIP: Windows taskbar unavailable on automation desktop; tray click not verified')
-        cli = exe.with_name('rdlm.exe')
+        cli = exe.with_name('rdm.exe')
         subprocess.run([str(cli), 'exit'], env=env, check=True, timeout=15)
         assert process.wait(timeout=15) == 0
         print('PASS: RPC exit shuts down hidden instance cleanly')
@@ -39,7 +39,7 @@ try:
                    if 'hidden' in item.window_text().lower() or 'tersembunyi' in item.window_text().lower() or 'overflow' in item.window_text().lower()]
         if not buttons:
             print('SKIP: notification area unavailable through UIA; tray click not verified')
-            subprocess.run([str(exe.with_name('rdlm.exe')), 'exit'], env=env, check=True, timeout=15)
+            subprocess.run([str(exe.with_name('rdm.exe')), 'exit'], env=env, check=True, timeout=15)
             assert process.wait(timeout=15) == 0
             print('PASS: RPC exit shuts down hidden instance cleanly')
             raise SystemExit(0)
@@ -47,7 +47,7 @@ try:
         time.sleep(1)
         icons = [item for item in desktop.descendants(control_type='Button')
                  if 'Reverse Download Manager' in item.window_text()]
-    assert icons, 'RDLM tray icon not found'
+    assert icons, 'RDM tray icon not found'
     icons[0].click_input()
     window.wait('visible', timeout=10)
     print('PASS: tray click restores window')

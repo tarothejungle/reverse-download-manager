@@ -24,7 +24,7 @@ async function setup(options = {}) {
      document: { documentElement: {removeAttribute() {}, toggleAttribute() {}}, addEventListener() {} }, chrome: { storage: {onChanged: {addListener() {}}}, runtime: { sendMessage(message) {
        if (message.action === 'settings:allowed') return {then(fn) {fn({ok:true,enabled:options.allowed !== false});}};
        const query = new URLSearchParams({ link: message.url, name: message.name, referrer: location.href });
-       navigation.push(`chrome-extension://rdlm/confirm.html#${query}`);
+       navigation.push(`chrome-extension://rdm/confirm.html#${query}`);
        return Promise.resolve({ ok: true });
      } } },
   });
@@ -87,9 +87,9 @@ test('unrelated opens, different sessions, hosts and inactive gestures keep orig
 test('forged bridge messages cannot escape the current cPanel download session', async () => {
   const h = await setup();
   for (const event of [
-    { source: {}, origin: new URL(page).origin, data: { type: 'rdlm:cpanel-download', url: '/cpsess123456/download?file=app.zip' } },
-    { source: h.window, origin: 'https://other.test', data: { type: 'rdlm:cpanel-download', url: '/cpsess123456/download?file=app.zip' } },
-    { source: h.window, origin: new URL(page).origin, data: { type: 'rdlm:cpanel-download', url: 'https://other.test/file.zip' } },
+    { source: {}, origin: new URL(page).origin, data: { type: 'rdm:cpanel-download', url: '/cpsess123456/download?file=app.zip' } },
+    { source: h.window, origin: 'https://other.test', data: { type: 'rdm:cpanel-download', url: '/cpsess123456/download?file=app.zip' } },
+    { source: h.window, origin: new URL(page).origin, data: { type: 'rdm:cpanel-download', url: 'https://other.test/file.zip' } },
   ]) h.listeners.message(event);
   assert.equal(h.navigation.length, 0);
 });

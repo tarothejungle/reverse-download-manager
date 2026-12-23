@@ -1,7 +1,8 @@
 (() => {
   const api = globalThis.browser || chrome;
   if (api.extension.inIncognitoContext) return;
-  const current = () => location.pathname === '/watch' && new URL(location.href).searchParams.get('v');
+  const current = () => location.pathname === '/watch' ? new URL(location.href).searchParams.get('v') :
+    /^\/shorts\/([\w-]{11})\/?$/.exec(location.pathname)?.[1];
   function primary(formats) {
     const groups = new Map();
     const score = f => (f.direct ? 1000000 : 0) + (f.codec === 'H.264' ? 200000 : 0) + (f.kbps || 0);
@@ -14,12 +15,15 @@
   let last, host;
   function sync() {
     const video = current();
-    const player = video && document.querySelector('#movie_player');
+    const shorts = location.pathname.startsWith('/shorts/');
+    const player = video && document.querySelector(shorts ? '#shorts-player' : '#movie_player');
     if (video === last && host?.isConnected && host.parentNode === player) return;
     host?.remove();
     last = video;
     if (!player?.querySelector?.('video') || !/^[\w-]{11}$/.test(video)) return;
     host = document.createElement('div');
+    // Shorts keeps its own controls in the top corners.
+    if (shorts) host.style.top = '72px';
     const root = host.attachShadow({mode: 'closed'});
     const style = document.createElement('style');
     style.textContent = `

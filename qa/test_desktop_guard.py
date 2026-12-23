@@ -20,9 +20,9 @@ class ForegroundOwnershipTests(unittest.TestCase):
     def test_detached_app_requires_the_exact_copied_binary_directory(self):
         guard = DesktopGuard(101, "qa/bin")
         with patch.object(guard, "parents", return_value={201: 10}):
-            with patch.object(guard, "image_path", return_value=Path("qa/bin/rdlm-gui.exe").resolve()):
+            with patch.object(guard, "image_path", return_value=Path("qa/bin/rdm-gui.exe").resolve()):
                 self.assertTrue(guard.owns(201))
-            with patch.object(guard, "image_path", return_value=Path("production/rdlm-gui.exe").resolve()):
+            with patch.object(guard, "image_path", return_value=Path("production/rdm-gui.exe").resolve()):
                 self.assertFalse(guard.owns(201))
             with patch.object(guard, "image_path", return_value=None):
                 self.assertFalse(guard.owns(201))

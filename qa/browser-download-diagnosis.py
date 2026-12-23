@@ -26,7 +26,7 @@ def main():
     parser.add_argument('--timeout', type=int, default=600)
     args = parser.parse_args()
     temp = Path(os.environ['LOCALAPPDATA']) / 'Temp/opencode'
-    root = Path(tempfile.mkdtemp(prefix='rdlm-download-diagnosis-', dir=temp))
+    root = Path(tempfile.mkdtemp(prefix='rdm-download-diagnosis-', dir=temp))
     report = {'status': 'waiting', 'artifacts': str(root), 'extensionLoaded': False,
               'isolatedProfile': True, 'requests': [], 'download': None}
     with sync_playwright() as playwright:

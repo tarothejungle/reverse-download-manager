@@ -2,7 +2,7 @@
 
 Usage: python branding/ui-icons/generate.py [path-to-chrome]
 Needs Pillow and Chrome. Glyphs are white 32 px RGBA rasters (2x of the 16 px
-drawing size) and are tinted by the GUI. Logo files come from rdlm-icon.svg.
+drawing size) and are tinted by the GUI. Logo files come from rdm-icon.svg.
 """
 import subprocess
 import sys
@@ -81,13 +81,13 @@ def glyphs() -> None:
 
 
 def logo() -> None:
-    svg = (BRANDING / "rdlm-icon.svg").read_text("utf-8").replace("<svg ", '<svg width="1024" height="1024" ', 1)
+    svg = (BRANDING / "rdm-icon.svg").read_text("utf-8").replace("<svg ", '<svg width="1024" height="1024" ', 1)
     large = render(svg, 1024, 1024)
     sized = {size: large.resize((size, size), Image.Resampling.BOX if size == 256 else Image.Resampling.LANCZOS)
              for size in (16, 24, 32, 48, 64, 128, 256)}
-    sized[256].save(BRANDING / "rdlm-icon.png")
-    (BRANDING / "rdlm-icon-64.rgba").write_bytes(sized[64].tobytes())
-    sized[256].save(BRANDING / "rdlm.ico", sizes=[(size, size) for size in sized],
+    sized[256].save(BRANDING / "rdm-icon.png")
+    (BRANDING / "rdm-icon-64.rgba").write_bytes(sized[64].tobytes())
+    sized[256].save(BRANDING / "rdm.ico", sizes=[(size, size) for size in sized],
                     append_images=[image for size, image in sized.items() if size != 256])
     for size in (16, 32, 48, 128):
         sized[size].save(BRANDING.parent / f"browser-extension/icons/icon-{size}.png")

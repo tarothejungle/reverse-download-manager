@@ -25,7 +25,7 @@ class Fixture(BaseHTTPRequestHandler):
         self.send_header('Content-Type', 'application/octet-stream')
         self.end_headers()
         if body:
-            self.wfile.write(b'RDLM')
+            self.wfile.write(b'RDM')
 
     def log_message(self, *_args):
         pass
@@ -36,15 +36,15 @@ def main():
     parser.add_argument('--host', type=Path, required=True)
     parser.add_argument('--server-bin', type=Path, required=True)
     args = parser.parse_args()
-    root = Path(tempfile.mkdtemp(prefix='rdlm-stale-wake-', dir=Path(os.environ['LOCALAPPDATA']) / 'Temp/opencode'))
-    shutil.copy2(args.host, root / 'rdlm-native-host.exe')
-    for name in ['rdlm-server.exe', 'rdlm.exe']:
+    root = Path(tempfile.mkdtemp(prefix='rdm-stale-wake-', dir=Path(os.environ['LOCALAPPDATA']) / 'Temp/opencode'))
+    shutil.copy2(args.host, root / 'rdm-native-host.exe')
+    for name in ['rdm-server.exe', 'rdm.exe']:
         shutil.copy2(args.server_bin / name, root / name)
     config = root / 'config'
     config.mkdir()
     (config / 'app.port').write_text('1')
-    env = {**os.environ, 'RDLM_CONFIG_DIR': str(config)}
-    env.pop('RDLM_NO_WAKE', None)
+    env = {**os.environ, 'RDM_CONFIG_DIR': str(config)}
+    env.pop('RDM_NO_WAKE', None)
     server = ThreadingHTTPServer(('127.0.0.1', 0), Fixture)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
@@ -52,7 +52,7 @@ def main():
                    'options': {'silentAdd': True, 'silentStart': False, 'folder': str(root / 'downloads')}}
         message = json.dumps({'id': 'wake-fixture', 'content': {'action': 'add', 'isError': False,
                                                                'payload': json.dumps(payload)}}).encode()
-        host = subprocess.Popen([str(root / 'rdlm-native-host.exe')], env=env,
+        host = subprocess.Popen([str(root / 'rdm-native-host.exe')], env=env,
                                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         timer = threading.Timer(20, host.kill)
         timer.start()
@@ -69,14 +69,14 @@ def main():
             timer.cancel()
         output = root / 'downloads/fixture.bin'
         for _ in range(100):
-            if output.is_file() and output.read_bytes() == b'RDLM':
+            if output.is_file() and output.read_bytes() == b'RDM':
                 break
             threading.Event().wait(0.05)
-        assert output.read_bytes() == b'RDLM'
+        assert output.read_bytes() == b'RDM'
         print(json.dumps({'status': 'passed', 'check': 'stale port wakes real headless engine and acknowledges native add',
                           'artifacts': str(root)}))
     finally:
-        subprocess.run([str(root / 'rdlm.exe'), 'exit'], env=env, capture_output=True, timeout=15)
+        subprocess.run([str(root / 'rdm.exe'), 'exit'], env=env, capture_output=True, timeout=15)
         server.shutdown()
         server.server_close()
 

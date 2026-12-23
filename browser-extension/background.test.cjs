@@ -18,7 +18,7 @@ function harness(options = {}) {
       approvals.push({ url, name, referrer });
       return { ok: true, opened: true };
     }, chrome: {
-    runtime: { id: 'rdlm-test', getURL: path => `chrome-extension://rdlm-test/${path}`, onInstalled: noop, onMessage: { addListener(fn) { listener = fn; } }, sendNativeMessage: async (_, message) => {
+    runtime: { id: 'rdm-test', getURL: path => `chrome-extension://rdm-test/${path}`, onInstalled: noop, onMessage: { addListener(fn) { listener = fn; } }, sendNativeMessage: async (_, message) => {
       actions.push(message.content.action);
       sent.push(JSON.parse(message.content.payload)); return options.nativeReply || { content: { isError: false } };
     } },
@@ -35,7 +35,7 @@ function harness(options = {}) {
 
 test('video review sends only the selected page, never cookies or an automatic transfer', async () => {
   const h = harness();
-  const info = { menuItemId: 'rdlm-video', pageUrl: 'https://example.org/watch?v=1#fragment' };
+  const info = { menuItemId: 'rdm-video', pageUrl: 'https://example.org/watch?v=1#fragment' };
   await h.contextClick(info, { incognito: true });
   await h.contextClick({ ...info, linkUrl: 'file:///private' }, {});
   assert.equal(h.sent.length, 0);
@@ -47,11 +47,28 @@ test('video review sends only the selected page, never cookies or an automatic t
 test('YouTube SPA checks current tab and rejects stale video requests', async () => {
   const h = harness();
   const video = 'jNQXAC9IVRw';
-  const sender = {id:'rdlm-test', url:'https://www.youtube.com/', frameId:0, tab:{url:`https://www.youtube.com/watch?v=${video}`}};
+  const sender = {id:'rdm-test', url:'https://www.youtube.com/', frameId:0, tab:{url:`https://www.youtube.com/watch?v=${video}`}};
   await h.message({action:'videoChoices',payload:{video}},sender);
   sender.tab.url = 'https://www.youtube.com/watch?v=abcdefghijk';
   assert.equal((await h.message({action:'videoChoices',payload:{video}},sender)).error,'navigation');
   assert.deepEqual(h.actions,['videoChoices']);
+  sender.tab.url = `https://www.youtube.com/shorts/${video}`;
+  await h.message({action:'videoChoices',payload:{video}},sender);
+  assert.deepEqual(h.actions,['videoChoices','videoChoices']);
+  sender.tab.url = 'https://www.youtube.com/shorts/abcdefghijk';
+  assert.equal((await h.message({action:'videoChoices',payload:{video}},sender)).error,'navigation');
+  sender.tab.url = 'https://www.youtube.com/feed/subscriptions';
+  assert.equal((await h.message({action:'videoChoices',payload:{}},sender)).error,'navigation');
+});
+
+test('YouTube panel attaches to the Shorts player below its own controls', () => {
+  const el = () => ({style:{},append(){},setAttribute(){},addEventListener(){}});
+  let selector, host;
+  const player = {querySelector:()=>true,append(node){host=node}};
+  const document = {querySelector(value){selector=value;return player},addEventListener(){},createElement:()=>({...el(),attachShadow(){return {...el(),host:this}}})};
+  vm.runInNewContext(fs.readFileSync(__dirname+'/youtube.js','utf8'),{document,chrome:{extension:{}},URL,window:{addEventListener(){}},location:new URL('https://www.youtube.com/shorts/jNQXAC9IVRw')});
+  assert.equal(selector,'#shorts-player');
+  assert.equal(host.style.top,'72px');
 });
 
 test('YouTube panel retries only the probe and groups equivalent streams', async () => {
@@ -76,7 +93,7 @@ test('YouTube panel retries only the probe and groups equivalent streams', async
 test('YouTube panel accepts only matching public top-level requests without cookies', async () => {
   const h = harness();
   const video = 'jNQXAC9IVRw';
-  const sender = {id:'rdlm-test', url:`https://www.youtube.com/watch?v=${video}&list=private`, frameId:0, tab:{}};
+  const sender = {id:'rdm-test', url:`https://www.youtube.com/watch?v=${video}&list=private`, frameId:0, tab:{}};
   const payload = {video};
   for (const change of [{frameId:1}, {tab:{incognito:true}}, {url:'https://www.youtube.com.example/watch?v='+video}, {url:sender.url+'2', id:'other'}, {url:sender.url.replace(video,'abcdefghijk')}]) {
     void h.message({action:'queueVideo', payload}, {...sender,...change});
@@ -203,7 +220,7 @@ test('custom absolute folder reaches native options; empty folder keeps app defa
   assert.equal(h.sent.length, 2);
 });
 test('status checks app payload and blocks content scripts from native dialog', async () => {
-  const sender = { id: 'rdlm-test', url: 'chrome-extension://rdlm-test/popup.html' };
+  const sender = { id: 'rdm-test', url: 'chrome-extension://rdm-test/popup.html' };
   const h = harness({ nativeReply: { content: { payload: JSON.stringify({ connected: true, defaultFolder: 'D:\\Downloads' }) } } });
   const reply = await h.message({ action: 'status' }, sender);
   assert.equal(reply.connected, true);
@@ -212,7 +229,7 @@ test('status checks app payload and blocks content scripts from native dialog', 
   assert.equal(denied.ok, false);
   assert.equal(h.sent.length, 1);
   await h.message({ action: 'status', wake: true }, sender);
-  await h.message({ action: 'status', wake: true }, { ...sender, url: 'chrome-extension://rdlm-test/confirm.html' });
+  await h.message({ action: 'status', wake: true }, { ...sender, url: 'chrome-extension://rdm-test/confirm.html' });
   assert.deepEqual(h.actions, ['status', 'connect', 'status']);
   const legacy = harness({ nativeReply: { content: { payload: 'true' } } });
   assert.equal((await legacy.message({ action: 'status' }, sender)).ok, false);
@@ -220,7 +237,7 @@ test('status checks app payload and blocks content scripts from native dialog', 
 test('legacy popup add opens approval without reading cookies or sending native', async () => {
   const h = harness();
   const reply = await h.message({ action: 'add', url: 'https://example.test/private.zip', useSession: true,
-    referrer: 'https://example.test/files' }, { id: 'rdlm-test', url: 'chrome-extension://rdlm-test/popup.html' });
+    referrer: 'https://example.test/files' }, { id: 'rdm-test', url: 'chrome-extension://rdm-test/popup.html' });
   assert.equal(h.sent.length, 0);
   assert.equal(h.reads(), 0);
   assert.equal(reply.opened, true);
@@ -228,7 +245,7 @@ test('legacy popup add opens approval without reading cookies or sending native'
 });
 test('context link opens approval with source referrer, not native delivery', async () => {
   const h = harness();
-  await h.contextClick({ menuItemId: 'rdlm-add', linkUrl: 'https://cdn.example.test/a.zip',
+  await h.contextClick({ menuItemId: 'rdm-add', linkUrl: 'https://cdn.example.test/a.zip',
     pageUrl: 'https://example.test/files', frameUrl: 'https://example.test/frame' }, { id: 3 });
   assert.equal(h.sent.length, 0);
   assert.equal(h.reads(), 0);
@@ -237,19 +254,19 @@ test('context link opens approval with source referrer, not native delivery', as
 });
 test('context link rejects incognito and reports window failure without delivery', async () => {
   const h = harness();
-  await h.contextClick({ menuItemId: 'rdlm-add', linkUrl: 'https://example.test/a.zip' }, { incognito: true });
+  await h.contextClick({ menuItemId: 'rdm-add', linkUrl: 'https://example.test/a.zip' }, { incognito: true });
   assert.equal(h.sent.length, 0);
   assert.equal(h.approvals.length, 0);
   assert.equal(h.badges.at(-1), '!');
   const failure = harness({ approvalFails: true });
-  await failure.contextClick({ menuItemId: 'rdlm-add', linkUrl: 'https://example.test/a.zip' }, {});
+  await failure.contextClick({ menuItemId: 'rdm-add', linkUrl: 'https://example.test/a.zip' }, {});
   assert.equal(failure.sent.length, 0);
   assert.match(failure.titles.at(-1), /gagal dibuka/);
 });
 test('direct add is rejected from confirmation pages, not treated as consent', async () => {
   const h = harness();
   const reply = await h.message({ action: 'add', url: 'https://example.test/a.zip' },
-    { id: 'rdlm-test', url: 'chrome-extension://rdlm-test/confirm.html' });
+    { id: 'rdm-test', url: 'chrome-extension://rdm-test/confirm.html' });
   assert.equal(reply.ok, false);
   assert.equal(h.sent.length, 0);
   assert.equal(h.approvals.length, 0);

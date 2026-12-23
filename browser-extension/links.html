@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pilih unduhan · RDM</title><meta name="referrer" content="no-referrer"><link rel="stylesheet" href="confirm.css"><link rel="stylesheet" href="clay.css"><link rel="stylesheet" href="links.css"></head>
+<body class="approval"><header><span class="brand"><img src="icons/icon-48.png" width="30" height="30" alt="">RDM</span><span>Unduhan di halaman</span></header>
+<main><h1>Pilih file yang mau diunduh</h1><p id="lead" class="lead">Memuat daftar…</p>
+<div class="filters"><div><label for="search">Cari</label><input id="search" type="search" placeholder="Nama file" autocomplete="off" spellcheck="false" disabled></div>
+<div><label for="kind">Jenis</label><select id="kind" disabled><option value="">Semua jenis</option></select></div></div>
+<label class="all"><input id="all" type="checkbox" disabled> <span id="all-label">Pilih semua yang tampil</span></label>
+<ul id="list" aria-label="Tautan unduhan"></ul><p id="empty" class="note" hidden>Tidak ada file yang cocok. Ubah pencarian atau jenisnya.</p>
+<div class="destination"><label for="folder">Folder tujuan</label><input id="folder" maxlength="32767" placeholder="Folder bawaan RDM" autocomplete="off" spellcheck="false"><div class="folder-actions"><button id="browse-folder" type="button" class="secondary">Pilih folder…</button></div><p id="folder-status" role="status"></p></div>
+<p class="note">Klik Unduh mengizinkan sesi browser untuk HTTPS atau HTTP loopback lokal. Chrome meminta izin cookie bila perlu. File bernama sama disimpan sebagai salinan bernomor.</p>
+</main><div class="approval-bottom"><div class="actions"><button id="download" type="button" disabled>Unduh file</button><button id="close" type="button" class="secondary">Tutup</button></div>
+<p id="status" role="status"></p></div>
+<script src="appearance.js"></script><script src="session-policy.js"></script><script src="links.js"></script></body></html>

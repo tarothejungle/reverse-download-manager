@@ -17,7 +17,7 @@ function setup(replies, hash = '', stored = {}) {
     window: { close() { calls.push('close'); } },
     chrome: {
       runtime: { async sendMessage(message) {
-        if (message.action === 'status') return { ok: true, connected: true, defaultFolder: 'C:\\RDLM\\Downloads' };
+        if (message.action === 'status') return { ok: true, connected: true, defaultFolder: 'C:\\RDM\\Downloads' };
         if (message.action === 'chooseFolder') return stored.chooseFolder || { ok: true, folder: 'D:\\Arsip' };
         calls.push(message.action); messages.push(message); return replies.shift();
       } },
@@ -234,7 +234,7 @@ test('folder default stays empty, custom choice survives polls and reaches both 
     const h = setup([...(hash ? [{ ok: true }] : []), approval('approval'), approval('approval'), { ok: true }], hash);
     await h.settle();
     assert.equal(h.nodes.get('#folder').value, '');
-    assert.equal(h.nodes.get('#folder').placeholder, 'C:\\RDLM\\Downloads');
+    assert.equal(h.nodes.get('#folder').placeholder, 'C:\\RDM\\Downloads');
     await h.nodes.get('#browse-folder').listeners.click();
     assert.equal(h.nodes.get('#folder').value, 'D:\\Arsip');
     await h.poll();

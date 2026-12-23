@@ -36,7 +36,7 @@ class Fixture(shared.Fixture):
     def do_GET(self):
         if self.path != "/source":
             return super().do_GET()
-        body = b'<!doctype html><html lang="en"><title>RDLM isolated headed fixture</title><a href="/fixture.zip" download="headed.zip">Download fixture</a></html>'
+        body = b'<!doctype html><html lang="en"><title>RDM isolated headed fixture</title><a href="/fixture.zip" download="headed.zip">Download fixture</a></html>'
         self.send_response(200)
         self.send_header("Content-Type", "text/html")
         self.send_header("Content-Length", str(len(body)))
@@ -71,7 +71,7 @@ def cleanup_run(report, run, context, registered, registry_key, playwright,
     def stop_app():
         if not (config / "app.port").exists():
             return
-        stopped = subprocess.run([str(binaries / "rdlm.exe"), "exit"], env=env,
+        stopped = subprocess.run([str(binaries / "rdm.exe"), "exit"], env=env,
             capture_output=True, timeout=15, creationflags=subprocess.CREATE_NO_WINDOW)
         report["exit_code"] = stopped.returncode
         if stopped.returncode != 0:
@@ -108,31 +108,31 @@ def main():
     executable = shared.browser_executable(args.browser)
     if not executable:
         parser.error("Selected browser is not installed")
-    run = Path(tempfile.mkdtemp(prefix="rdlm-headed-qa-", dir=shared.TEMP))
+    run = Path(tempfile.mkdtemp(prefix="rdm-headed-qa-", dir=shared.TEMP))
     config, binaries, extension = run / "config", run / "bin", run / "extension"
     config.mkdir()
     binaries.mkdir()
-    for name in ["rdlm-gui.exe", "rdlm.exe", "rdlm-server.exe", "rdlm-native-host.exe"]:
+    for name in ["rdm-gui.exe", "rdm.exe", "rdm-server.exe", "rdm-native-host.exe"]:
         shutil.copy2(ROOT / "target/debug" / name, binaries / name)
     (config / "settings.json").write_text(json.dumps({"apiEnabled": False,
         "downloadDir": str(run / "default-folder")}), encoding="utf-8")
     shutil.copytree(ROOT / "browser-extension", extension,
         ignore=shutil.ignore_patterns("*.test.cjs", "README.md"))
-    host = "com.rdlm.qa_" + uuid.uuid4().hex
+    host = "com.rdm.qa_" + uuid.uuid4().hex
     manifest_path = extension / "manifest.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     manifest["background"]["service_worker"] = "qa-background.js"
     manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
     (extension / "qa-background.js").write_text("""const native = chrome.runtime.sendNativeMessage.bind(chrome.runtime);
 chrome.runtime.sendNativeMessage = async (host, message) => {
-  if (host !== 'com.rdlm.native_host') throw Error('Unexpected host');
+  if (host !== 'com.rdm.native_host') throw Error('Unexpected host');
   await chrome.storage.session.set({ ['qa-native:' + message.id]: message.content.action });
   return native(%s, message);
 };
 importScripts('background.js');
 """ % json.dumps(host), encoding="utf-8")
-    env = dict(os.environ, RDLM_CONFIG_DIR=str(config))
-    env.pop("RDLM_NO_WAKE", None)
+    env = dict(os.environ, RDM_CONFIG_DIR=str(config))
+    env.pop("RDM_NO_WAKE", None)
     key_root = r"Software\Microsoft\Edge\NativeMessagingHosts" if args.browser == "edge" else r"Software\Google\Chrome\NativeMessagingHosts"
     registry_key = key_root + "\\" + host
     report = {"browser": args.browser, "artifacts": str(run), "checks": [], "status": "running",
@@ -183,8 +183,8 @@ importScripts('background.js');
                 extension_id = worker.url.split("/")[2]
             report["version"] = context.browser.version
             native_manifest = run / "native-host.json"
-            native_manifest.write_text(json.dumps({"name": host, "description": "RDLM isolated headed QA",
-                "path": str(binaries / "rdlm-native-host.exe"), "type": "stdio",
+            native_manifest.write_text(json.dumps({"name": host, "description": "RDM isolated headed QA",
+                "path": str(binaries / "rdm-native-host.exe"), "type": "stdio",
                 "allowed_origins": [f"chrome-extension://{extension_id}/"]}), encoding="utf-8")
             with winreg.CreateKey(winreg.HKEY_CURRENT_USER, registry_key) as key:
                 registered = True
@@ -261,9 +261,9 @@ importScripts('background.js');
                 report["limitations"].append("Cookie denial explicitly skipped to isolate HTTP picker/wake")
             else:
                 worker.evaluate("() => chrome.permissions.remove({origins:['http://*/*','https://*/*']})")
-                assert not worker.evaluate("() => chrome.permissions.contains({origins:['https://rdlm-qa.invalid/*']})")
+                assert not worker.evaluate("() => chrome.permissions.contains({origins:['https://rdm-qa.invalid/*']})")
                 guard.require()
-                popup.locator("#url").fill("https://rdlm-qa.invalid/archive.zip")
+                popup.locator("#url").fill("https://rdm-qa.invalid/archive.zip")
                 with context.expect_page() as opened:
                     click(popup.locator("#add"))
                 private = opened.value
@@ -281,7 +281,7 @@ importScripts('background.js');
 
             source = context.new_page()
             source.goto(f"http://127.0.0.1:{server.server_port}/source")
-            source.wait_for_selector("html[data-rdlm-capture]", state="attached")
+            source.wait_for_selector("html[data-rdm-capture]", state="attached")
             with context.expect_page() as opened:
                 click(source.get_by_role("link", name="Download fixture"))
             approval = opened.value
@@ -350,7 +350,7 @@ importScripts('background.js');
                 "approved output after real GUI wake")
             assert (config / "app.port").exists() and adds() == 1
             app_windows = [window for window in Desktop(backend="win32").windows()
-                if guard.image_path(window.process_id()) == binaries / "rdlm-gui.exe"]
+                if guard.image_path(window.process_id()) == binaries / "rdm-gui.exe"]
             assert any(window.is_visible() for window in app_windows), "GUI wake did not show the application"
             guard.require()
             next(window for window in app_windows if window.is_visible()).capture_as_image().save(run / "woken-gui.png")

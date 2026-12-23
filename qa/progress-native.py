@@ -48,7 +48,7 @@ def main():
     mode.add_argument("--minimized", action="store_true")
     parser.add_argument("--bin", type=Path, default=BIN)
     args = parser.parse_args()
-    root = Path(tempfile.mkdtemp(prefix="rdlm-progress-", dir=Path(os.environ["LOCALAPPDATA"]) / "Temp/opencode"))
+    root = Path(tempfile.mkdtemp(prefix="rdm-progress-", dir=Path(os.environ["LOCALAPPDATA"]) / "Temp/opencode"))
     server = ThreadingHTTPServer(("127.0.0.1", 0), Fixture)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     report = {"artifacts": str(root), "checks": []}
@@ -58,11 +58,11 @@ def main():
             config.mkdir()
             (config / "settings.json").write_text(json.dumps({"apiEnabled": False, "downloadDir": str(config / "files")}), encoding="utf-8")
             (config / "ui-theme.txt").write_text(theme, encoding="utf-8")
-            env = dict(os.environ, RDLM_CONFIG_DIR=str(config))
+            env = dict(os.environ, RDM_CONFIG_DIR=str(config))
             def cli(*command):
-                return subprocess.run([str(args.bin / "rdlm.exe"), *command], env=env, capture_output=True, text=True, timeout=15, check=True)
+                return subprocess.run([str(args.bin / "rdm.exe"), *command], env=env, capture_output=True, text=True, timeout=15, check=True)
             log = (config / "native.log").open("w")
-            process = subprocess.Popen([str(args.bin / "rdlm-gui.exe")], env=env, stdout=log, stderr=log)
+            process = subprocess.Popen([str(args.bin / "rdm-gui.exe")], env=env, stdout=log, stderr=log)
             try:
                 desktop = Desktop(backend="uia")
                 main_window = desktop.window(process=process.pid, title_re="Reverse Download Manager.*")
@@ -72,7 +72,7 @@ def main():
                 while not (config / "app.port").exists() and time.monotonic() < deadline:
                     time.sleep(.1)
                 if args.tray_hidden:
-                    # WM_CLOSE exercises RDLM's real close-to-tray handler.
+                    # WM_CLOSE exercises RDM's real close-to-tray handler.
                     win32functions.PostMessage(main_handle, 0x0010, 0, 0)
                     main_window.wait_not("visible", timeout=10)
                     time.sleep(1)

@@ -1,6 +1,7 @@
 # Catatan teknis RDM
 
-Folder data bawaan: `%LOCALAPPDATA%\rdlm`. Hanya satu instans RDM yang bisa
+Folder data bawaan: `%LOCALAPPDATA%\rdm`. Data dari versi sebelum 0.2.57 tetap
+di `%LOCALAPPDATA%\rdlm`, karena catatan unduhan menyimpan path lengkap. Hanya satu instans RDM yang bisa
 berjalan untuk satu folder data. Port 15151 dicadangkan untuk aplikasi lain.
 
 ## Protokol integrasi
@@ -25,8 +26,8 @@ berjalan untuk satu folder data. Port 15151 dicadangkan untuk aplikasi lain.
   JSON UTF-8 dengan amplop `{id: "B_*"|"N_*", content: {action, isError,
   payload}}`; `ping` → `"true"`, `add` → diparse sebagai amplop `/add` dan
   diteruskan lewat RPC; error membawa payload `{"errorType", "message"}`.
-- Konfigurasi: `RDLM_CONFIG_DIR` mengganti direktorinya (bawaan
-  `%LOCALAPPDATA%\rdlm`); pengaturan tersimpan di `settings.json` dengan
+- Konfigurasi: `RDM_CONFIG_DIR` mengganti direktorinya (bawaan
+  `%LOCALAPPDATA%\rdm`); pengaturan tersimpan di `settings.json` dengan
   field `apiEnabled`, `port`, `apiAuthEnabled`, `apiKey`, dan `downloadDir`
   (folder bawaan unduhan; kosong/null → `<dir_konfig>/Downloads`).
 
@@ -45,8 +46,8 @@ berjalan untuk satu folder data. Port 15151 dicadangkan untuk aplikasi lain.
   dialog tambah di GUI sudah ada, tetapi pintu integrasi tetap
   headless.
 - Host native meneruskan ke instans yang berjalan, ATAU membangunkan
-  aplikasi di latar belakang (`RDLM_NO_WAKE=1` menonaktifkan
-  fitur wake). Wake memilih `rdlm-gui.exe` lebih dulu, jatuh ke `rdlm-server.exe` bila tidak ada.
+  aplikasi di latar belakang (`RDM_NO_WAKE=1` menonaktifkan
+  fitur wake). Wake memilih `rdm-gui.exe` lebih dulu, jatuh ke `rdm-server.exe` bila tidak ada.
 
 ## Semantik mesin
 
@@ -55,12 +56,15 @@ berjalan untuk satu folder data. Port 15151 dicadangkan untuk aplikasi lain.
 - Probe dengan `GET` + `Range: bytes=0-255`, bukan `HEAD`. Resume hanya bila probe menjawab `206` dengan
   total `Content-Range` yang bisa diparse — `Accept-Ranges` saja tidak
   dipercaya.
+- Koneksi yang sudah selesai membantu part yang paling banyak sisanya. Permintaan
+  bantuan harus diterima server dulu, baru rentangnya dipindah; kalau ditolak,
+  unduhan lanjut seperti biasa.
 - Satu file tujuan; setiap part menulis pada offset masing-masing. Ukuran yang diketahui melakukan pra-alokasi
   (atribut sparse di Windows, hole `ftruncate` selain itu); ukuran yang
   tidak diketahui memotong (truncate) lalu mengalir hingga EOF.
 - Dua tingkat percobaan ulang: percobaan per-part (bawaan 10, jarak 1s,
   penghitung direset saat data pertama diterima) lalu percobaan tingkat
-  job (bawaan aplikasi 3, jarak 3s). Di RDLM, percobaan yang habis berakhir pada status `Error`
+  job (bawaan aplikasi 3, jarak 3s). Di RDM, percobaan yang habis berakhir pada status `Error`
   yang dipersistenkan; jeda atau pembatalan eksplisit tetap `Paused`.
 - Validasi resume: perubahan ETag atau ukuran mereset part; server yang
   kehilangan dukungan range di tengah unduhan multi-part juga mereset.
@@ -77,7 +81,7 @@ berjalan untuk satu folder data. Port 15151 dicadangkan untuk aplikasi lain.
 - Persistensi: file JSON per-item/per-part, tulis ke-temp + replace atomik,
   penghitung `last_id.txt`, status
   runtime-saja diturunkan menjadi `Paused` saat boot.
-- Dukungan ekstensi belum-selesai (`.rdlm`) + rename saat selesai.
+- Dukungan ekstensi belum-selesai (`.rdm`) + rename saat selesai.
 
 ### HLS
 
@@ -95,7 +99,7 @@ berjalan untuk satu folder data. Port 15151 dicadangkan untuk aplikasi lain.
   ditulis ulang dari byte 0; `current` hanya runtime). Segmen selesai bertahan saat jeda selama file
   sementaranya masih ada; file hilang diunduh ulang.
 - Setelah semua segmen selesai, file digabung berurutan indeks ke file
-  tujuan (menghormati ekstensi `.rdlm`), folder sementara dibersihkan,
+  tujuan (menghormati ekstensi `.rdm`), folder sementara dibersihkan,
   lalu ukuran item diisi dari hasil gabungan. `duration` = jumlah
   `#EXTINF`. Ukuran tidak diketahui selama pengunduhan.
 - Percobaan ulang dua tingkat memakai knob yang sama dengan HTTP

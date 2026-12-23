@@ -1,5 +1,7 @@
 const CAPTURE_ORIGINS = ['http://*/*', 'https://*/*'];
-const CAPTURE_SCRIPT_IDS = ['rdlm-direct-links', 'rdlm-cpanel-download'];
+const CAPTURE_SCRIPT_IDS = ['rdm-direct-links', 'rdm-cpanel-download'];
+// Script names from releases before 0.2.57, removed after an upgrade.
+const OLD_CAPTURE_SCRIPT_IDS = ['rdlm-direct-links', 'rdlm-cpanel-download'];
 let captureSettingsQueue = Promise.resolve();
 
 async function captureAllowed(link) {
@@ -13,6 +15,8 @@ async function captureAllowed(link) {
 }
 
 async function syncCaptureScripts() {
+  const old = await chrome.scripting.getRegisteredContentScripts({ ids: OLD_CAPTURE_SCRIPT_IDS });
+  if (old.length) await chrome.scripting.unregisterContentScripts({ ids: old.map(script => script.id) });
   const state = await chrome.storage.local.get(['autoCapture', 'captureExcludedSites', 'captureScope', 'captureSitePatterns']);
   const granted = await chrome.permissions.getAll();
   await syncAttachmentCapture(state);
@@ -51,7 +55,7 @@ function initializeCaptureSettings(details) {
     const state = await chrome.storage.local.get(['autoCapture', 'captureSettingsVersion', 'captureScope']);
     if (state.captureSettingsVersion !== 1 || !['global', 'sites'].includes(state.captureScope)) {
       const fresh = details?.reason === 'install';
-      const scripts = await chrome.scripting.getRegisteredContentScripts({ ids: [CAPTURE_SCRIPT_IDS[0]] });
+      const scripts = await chrome.scripting.getRegisteredContentScripts({ ids: [CAPTURE_SCRIPT_IDS[0], OLD_CAPTURE_SCRIPT_IDS[0]] });
       const previousSites = (scripts[0]?.matches || []).filter(pattern => /^https?:\/\/[^*]+\/\*$/.test(pattern));
       await chrome.storage.local.set({
         captureSettingsVersion: 1,

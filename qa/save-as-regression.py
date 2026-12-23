@@ -33,11 +33,11 @@ def run_mode(playwright, root, url, mode):
     extension.mkdir(parents=True)
     shutil.copy2(ROOT / "browser-extension/capture.js", extension / "capture.js")
     (extension / "manifest.json").write_text(json.dumps({
-        "manifest_version": 3, "name": "RDLM isolated Save As regression", "version": "1.0",
+        "manifest_version": 3, "name": "RDM isolated Save As regression", "version": "1.0",
         "permissions": ["downloads", "alarms", "storage"],
         "background": {"service_worker": "worker.js"}
     }), encoding="utf-8")
-    (extension / "confirm.html").write_text('<!doctype html><html lang="id"><title>RDLM fixture approval</title><h1>Persetujuan fixture</h1></html>', encoding="utf-8")
+    (extension / "confirm.html").write_text('<!doctype html><html lang="id"><title>RDM fixture approval</title><h1>Persetujuan fixture</h1></html>', encoding="utf-8")
     (extension / "worker.js").write_text("""
 globalThis.events = [];
 const captureAllowed = async () => CAPTURE_ALLOWED;
@@ -107,7 +107,7 @@ class Fixture(shared.Fixture):
     def do_GET(self):
         if self.path != "/source":
             return super().do_GET()
-        body = b'<!doctype html><html lang="en"><title>RDLM isolated source</title><a href="/fixture.zip">Download local fixture</a></html>'
+        body = b'<!doctype html><html lang="en"><title>RDM isolated source</title><a href="/fixture.zip">Download local fixture</a></html>'
         self.send_response(200)
         self.send_header("Content-Type", "text/html")
         self.send_header("Content-Length", str(len(body)))
@@ -120,7 +120,7 @@ def main():
     parser.add_argument("--modes", nargs="+", choices=["off", "production", "excluded", "pause", "cancel", "immediate", "filename"], default=["off", "production", "excluded", "pause", "cancel", "immediate", "filename"])
     args = parser.parse_args()
     DesktopGuard.interactive()
-    root = Path(tempfile.mkdtemp(prefix="rdlm-save-as-", dir=shared.TEMP))
+    root = Path(tempfile.mkdtemp(prefix="rdm-save-as-", dir=shared.TEMP))
     server = shared.ThreadingHTTPServer(("127.0.0.1", 0), Fixture)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     report = {"artifacts": str(root), "results": []}

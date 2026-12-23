@@ -10,7 +10,7 @@ function setup(initial = {}, origins = ['http://*/*', 'https://*/*']) {
   const context = vm.createContext({ URL, self:{addEventListener(){}}, hostPattern(link) {
     const url = new URL(link); return `${url.protocol}//${url.hostname}/*`;
   }, chrome: {
-    runtime: { getURL: path => `chrome-extension://rdlm/${path}`, onStartup: event('startup') },
+    runtime: { getURL: path => `chrome-extension://rdm/${path}`, onStartup: event('startup') },
     webRequest:{onBeforeRedirect:event('redirect')},tabs:{onRemoved:event('tabRemoved')},windows:{onRemoved:event('windowRemoved')},
     storage: { local: {
       async get(keys) { return Object.fromEntries((Array.isArray(keys) ? keys : [keys]).map(key => [key, structuredClone(data[key])])); },
@@ -19,7 +19,7 @@ function setup(initial = {}, origins = ['http://*/*', 'https://*/*']) {
     permissions: { onAdded: event('added'), onRemoved: event('removed'), async getAll() { return { origins: granted }; },
       async contains(request) { return request.origins.every(pattern => granted.includes(pattern) || granted.includes(`${new URL(pattern).protocol}//*/*`)); } },
     scripting: {
-      async getRegisteredContentScripts() { return [...scripts.values()]; },
+      async getRegisteredContentScripts({ ids }) { return [...scripts.values()].filter(script => ids.includes(script.id)); },
       async registerContentScripts(values) { for (const value of values) scripts.set(value.id, structuredClone(value)); },
       async updateContentScripts(values) { for (const value of values) scripts.set(value.id, structuredClone(value)); },
       async unregisterContentScripts({ ids }) { for (const id of ids) scripts.delete(id); }
@@ -28,7 +28,7 @@ function setup(initial = {}, origins = ['http://*/*', 'https://*/*']) {
   vm.runInContext(fs.readFileSync(__dirname + '/attachment-capture.js', 'utf8'), context);
   vm.runInContext(fs.readFileSync(__dirname + '/capture-settings.js', 'utf8'), context);
   return { data, scripts, events, run: code => vm.runInContext(code, context),
-    revoke() { granted = []; }, message(message, sender = { url: 'chrome-extension://rdlm/popup.html' }) {
+    revoke() { granted = []; }, message(message, sender = { url: 'chrome-extension://rdm/popup.html' }) {
       context.message = message; context.sender = sender;
       return vm.runInContext('captureSettingsMessage(message, sender)', context);
     } };
@@ -40,9 +40,9 @@ test('fresh install initializes enabled without cookie permission or native call
   assert.equal(h.data.autoCapture, true);
   assert.equal(h.data.captureGlobalOffer, false);
   assert.equal(h.scripts.size, 2);
-  assert.equal(h.scripts.get('rdlm-direct-links').allFrames,true);
-  assert.deepEqual(h.scripts.get('rdlm-direct-links').js, ['media.js','direct-links.js']);
-  assert.deepEqual(h.scripts.get('rdlm-direct-links').matches, ['http://*/*', 'https://*/*']);
+  assert.equal(h.scripts.get('rdm-direct-links').allFrames,true);
+  assert.deepEqual(h.scripts.get('rdm-direct-links').js, ['media.js','direct-links.js']);
+  assert.deepEqual(h.scripts.get('rdm-direct-links').matches, ['http://*/*', 'https://*/*']);
 });
 test('iframe reports require both origins and route only to the same tab top frame', async () => {
   const h=setup({captureExcludedSites:['https://blocked.test/*']});
@@ -93,7 +93,7 @@ test('revoked permission disables eligibility and unregisters scripts without ch
 });
 test('website and confirmation pages cannot mutate capture preferences', async () => {
   const h = setup();
-  for (const url of ['https://example.test', 'chrome-extension://rdlm/confirm.html']) {
+  for (const url of ['https://example.test', 'chrome-extension://rdm/confirm.html']) {
     await assert.rejects(h.message({action:'settings:setGlobal',enabled:false},{url,tab:{id:1},frameId:0}), /Popup/);
   }
   assert.equal(h.data.autoCapture, undefined);
@@ -122,6 +122,7 @@ test('migration preserves registered legacy sites without broadening scope', asy
   h.scripts.set('rdlm-direct-links', {id:'rdlm-direct-links',matches:['https://private.test/*']});
   await h.run("initializeCaptureSettings({reason:'update'})");
   assert.deepEqual(h.data.captureSitePatterns, ['https://private.test/*']);
+  assert.deepEqual([...h.scripts.keys()], ['rdm-direct-links', 'rdm-cpanel-download']);
   assert.equal(await h.run("captureAllowed('https://private.test/file.zip')"), true);
   assert.equal(await h.run("captureAllowed('https://public.test/file.zip')"), false);
 });

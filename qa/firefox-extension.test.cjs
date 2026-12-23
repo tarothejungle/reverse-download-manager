@@ -12,7 +12,7 @@ test('Firefox sends only explicit public web links, paused or for review', async
       onStartup: { addListener() {} },
       onMessage: { addListener() {} },
       async sendNativeMessage(host, request) {
-        assert.equal(host, 'com.rdlm.native_host');
+        assert.equal(host, 'com.rdm.native_host');
         messages.push(JSON.parse(request.content.payload));
         return { content: { payload: 'true' } };
       }

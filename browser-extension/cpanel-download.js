@@ -1,17 +1,17 @@
 (() => {
-  if (globalThis.rdlmCpanelDownload) return;
-  globalThis.rdlmCpanelDownload = true;
+  if (globalThis.rdmCpanelDownload) return;
+  globalThis.rdmCpanelDownload = true;
   const page = new URL(location.href);
   const session = /^\/(cpsess\d+)\/frontend\/[^/]+\//.exec(page.pathname)?.[1];
   if (!session || page.protocol !== 'https:') return;
   function requestApproval(value) {
-    if (!document.documentElement?.hasAttribute('data-rdlm-capture')) return false;
+    if (!document.documentElement?.hasAttribute('data-rdm-capture')) return false;
     let url;
     try { url = new URL(String(value), location.href); } catch { return false; }
     if (!navigator.userActivation.isActive || url.origin !== page.origin || url.username || url.password ||
         url.pathname !== `/${session}/download` || !url.searchParams.get('file')) return false;
     // Only request approval. Page-world messages never authorize native delivery.
-    window.postMessage({ type: 'rdlm:cpanel-download', url: url.href }, page.origin);
+    window.postMessage({ type: 'rdm:cpanel-download', url: url.href }, page.origin);
     return true;
   }
   const originalOpen = window.open;

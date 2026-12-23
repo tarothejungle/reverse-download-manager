@@ -1,4 +1,4 @@
-<img src="branding/rdlm-icon.png" width="72" alt="Ikon RDM">
+<img src="branding/rdm-icon.png" width="72" alt="Ikon RDM">
 
 # Reverse Download Manager
 
@@ -22,7 +22,7 @@ Pastikan [Rust](https://rustup.rs) sudah terpasang, lalu:
 ```powershell
 git clone https://github.com/tarothejungle/reverse-download-manager.git
 cd reverse-download-manager
-cargo run --release -p rdlm-gui
+cargo run --release -p rdm-gui
 ```
 
 Buat ekstensi browser, ikuti [panduan ini](browser-extension/README.md#pemasangan-pengembangan-lokal).

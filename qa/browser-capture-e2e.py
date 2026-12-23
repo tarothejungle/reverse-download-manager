@@ -5,7 +5,7 @@ Run after cargo build --workspace:
 
 Only the worker's native host name is redirected to a per-run QA registration.
 Native replies, the approval page and the download engine are not mocked.
-No production browser profile or registry entry of RDLM or another app is changed.
+No production browser profile or registry entry of RDM or another app is changed.
 """
 
 import argparse
@@ -28,7 +28,7 @@ from playwright.sync_api import expect, sync_playwright
 ROOT = Path(__file__).resolve().parents[1]
 TEMP = Path(os.environ["LOCALAPPDATA"]) / "Temp" / "opencode"
 PAYLOAD = b"PK\x03\x04" + bytes(range(251)) * 2048
-SOURCE = "https://drive.google.com/rdlm-controlled-qa"
+SOURCE = "https://drive.google.com/rdm-controlled-qa"
 
 
 class Fixture(BaseHTTPRequestHandler):
@@ -43,7 +43,7 @@ class Fixture(BaseHTTPRequestHandler):
     def send_file(self, head=False):
         path = self.path.split('?', 1)[0]
         if path == '/attachment-page':
-            body = b'''<!doctype html><html lang="en"><title>RDLM async attachment fixture</title>
+            body = b'''<!doctype html><html lang="en"><title>RDM async attachment fixture</title>
 <script>window.sourceDocumentNonce=crypto.randomUUID();setTimeout(async () => { await Promise.resolve(); location.href='/attachment-redeem'; },250);</script></html>'''
             self.send_response(200)
             self.send_header('Content-Type', 'text/html')
@@ -57,7 +57,7 @@ class Fixture(BaseHTTPRequestHandler):
             self.send_header('Location', '/opaque-ticket')
             self.end_headers()
             return
-        if path == '/opaque-ticket' and self.headers.get('Cookie') != 'rdlm_qa_session=fixture-only':
+        if path == '/opaque-ticket' and self.headers.get('Cookie') != 'rdm_qa_session=fixture-only':
             self.send_response(303)
             self.send_header('Location', '/qa-login')
             self.end_headers()
@@ -141,8 +141,8 @@ def run_browser(playwright, name, binary_dir, artifact_root, fixture_url, extens
     config.mkdir()
     default_folder = run / "default-folder"
     (config / "settings.json").write_text(json.dumps({"apiEnabled": False, "downloadDir": str(default_folder)}), encoding="utf-8")
-    env = {**os.environ, "RDLM_CONFIG_DIR": str(config), "RDLM_NO_WAKE": "1"}
-    host_name = "com.rdlm.qa_" + uuid.uuid4().hex
+    env = {**os.environ, "RDM_CONFIG_DIR": str(config), "RDM_NO_WAKE": "1"}
+    host_name = "com.rdm.qa_" + uuid.uuid4().hex
     extension = run / "extension"
     shutil.copytree(extension_source, extension, ignore=shutil.ignore_patterns("*.test.cjs", "README.md"))
     extension_manifest = json.loads((extension / "manifest.json").read_text(encoding="utf-8"))
@@ -157,7 +157,7 @@ def run_browser(playwright, name, binary_dir, artifact_root, fixture_url, extens
     (extension / "qa-background.js").write_text("""const qaNative = chrome.runtime.sendNativeMessage.bind(chrome.runtime);
 globalThis.qaWorkerGeneration = crypto.randomUUID();
 chrome.runtime.sendNativeMessage = async (name, message) => {
-  if (name !== 'com.rdlm.native_host') throw Error('Unexpected native host');
+  if (name !== 'com.rdm.native_host') throw Error('Unexpected native host');
   await chrome.storage.session.set({ ['qa-native:' + message.id]: message.content.action });
   return qaNative(%s, message);
 };
@@ -170,7 +170,7 @@ importScripts('background.js');
     registered = False
     log = (run / "engine.log").open("w", encoding="utf-8")
     try:
-        engine = subprocess.Popen([str(binary_dir / ("rdlm-gui.exe" if gui else "rdlm-server.exe"))], env=env, stdout=log, stderr=log, creationflags=subprocess.CREATE_NO_WINDOW)
+        engine = subprocess.Popen([str(binary_dir / ("rdm-gui.exe" if gui else "rdm-server.exe"))], env=env, stdout=log, stderr=log, creationflags=subprocess.CREATE_NO_WINDOW)
         wait_for(lambda: (config / "app.port").is_file(), "isolated engine ready")
         options = {"headless": not headed, "no_viewport": True, "accept_downloads": True, "downloads_path": str(run / "browser-downloads"), "env": env,
                    "args": ["--enable-unsafe-extension-debugging", "--no-first-run", "--no-default-browser-check"]}
@@ -203,8 +203,8 @@ importScripts('background.js');
             extension_id = worker.url.split("/")[2]
         result["version"] = context.browser.version
         manifest = run / "native-host.json"
-        manifest.write_text(json.dumps({"name": host_name, "description": "RDLM isolated approval UI QA",
-            "path": str(binary_dir / "rdlm-native-host.exe"), "type": "stdio",
+        manifest.write_text(json.dumps({"name": host_name, "description": "RDM isolated approval UI QA",
+            "path": str(binary_dir / "rdm-native-host.exe"), "type": "stdio",
             "allowed_origins": [f"chrome-extension://{extension_id}/"]}), encoding="utf-8")
         with winreg.CreateKey(winreg.HKEY_CURRENT_USER, registry_key) as key:
             winreg.SetValueEx(key, "", 0, winreg.REG_SZ, str(manifest))
@@ -220,12 +220,12 @@ importScripts('background.js');
             }))""")
 
         def engine_items():
-            reply = subprocess.run([str(binary_dir / "rdlm.exe"), "list"], env=env, capture_output=True, text=True, timeout=10, creationflags=subprocess.CREATE_NO_WINDOW)
+            reply = subprocess.run([str(binary_dir / "rdm.exe"), "list"], env=env, capture_output=True, text=True, timeout=10, creationflags=subprocess.CREATE_NO_WINDOW)
             assert reply.returncode == 0, reply.stderr
             return json.loads(reply.stdout)
 
         def fixture(route):
-            route.fulfill(status=200, content_type="text/html", body=f'<!doctype html><html lang="en"><title>RDLM controlled fixture, not Drive</title><a href="{fixture_url}" download="server-name.zip">Download fixture</a><a href="/rdlm-ordinary-qa">Ordinary navigation</a></html>')
+            route.fulfill(status=200, content_type="text/html", body=f'<!doctype html><html lang="en"><title>RDM controlled fixture, not Drive</title><a href="{fixture_url}" download="server-name.zip">Download fixture</a><a href="/rdm-ordinary-qa">Ordinary navigation</a></html>')
 
         context.route("https://drive.google.com/**", fixture)
         early_requests = []
@@ -238,7 +238,7 @@ importScripts('background.js');
                 }, body=PAYLOAD)
                 return
             route.fulfill(content_type="text/html", body=f'''<!doctype html><html lang="en">
-<title>RDLM synthetic download fixture</title>
+<title>RDM synthetic download fixture</title>
 <button id="open">Session open</button><button id="frame">Session frame</button>
 <button id="generated">Generated download</button>
 <script>
@@ -271,7 +271,7 @@ document.querySelector('#generated').onclick = () => {{
         ]:
             probe = context.new_page()
             probe.goto(url)
-            probe.wait_for_selector("html[data-rdlm-capture]", state="attached")
+            probe.wait_for_selector("html[data-rdm-capture]", state="attached")
             before_downloads = downloads_snapshot()
             before_requests = len(Fixture.requests)
             before_pages = len(context.pages)
@@ -292,7 +292,7 @@ document.querySelector('#generated').onclick = () => {{
             probe.close()
         source = context.new_page()
         source.goto(SOURCE)
-        source.wait_for_selector("html[data-rdlm-capture]", state="attached")
+        source.wait_for_selector("html[data-rdm-capture]", state="attached")
 
         def approval():
             with context.expect_page() as opened:
@@ -304,7 +304,7 @@ document.querySelector('#generated').onclick = () => {{
 
         generated = context.new_page()
         generated.goto("https://files.example.test/reports")
-        generated.wait_for_selector("html[data-rdlm-capture]", state="attached")
+        generated.wait_for_selector("html[data-rdm-capture]", state="attached")
         with context.expect_page() as opened:
             generated.locator("#generated").click()
         first = opened.value
@@ -407,7 +407,7 @@ document.querySelector('#generated').onclick = () => {{
 
         popup.locator("#global-capture").uncheck()
         expect(popup.locator("#global-status")).to_contain_text("nonaktif")
-        source.wait_for_selector("html:not([data-rdlm-capture])", state="attached")
+        source.wait_for_selector("html:not([data-rdm-capture])", state="attached")
         with source.expect_download() as download_info:
             source.get_by_role("link", name="Download fixture").click()
         assert Path(download_info.value.path()).read_bytes() == PAYLOAD
@@ -437,7 +437,7 @@ document.querySelector('#generated').onclick = () => {{
         before = native_adds()
         before_items = len(engine_items())
         cookie_permission_before = worker.evaluate("() => chrome.permissions.contains({permissions:['cookies']})")
-        private = manual_approval("https://example.invalid/rdlm-controlled-private.zip")
+        private = manual_approval("https://example.invalid/rdm-controlled-private.zip")
         assert worker.evaluate("() => chrome.permissions.contains({permissions:['cookies']})") == cookie_permission_before
         assert native_adds() == before and len(engine_items()) == before_items
         with private.expect_event("close"):
@@ -463,7 +463,7 @@ document.querySelector('#generated').onclick = () => {{
             worker.evaluate("""async url => {
               const [tab] = await chrome.tabs.query({url:'https://drive.google.com/*'});
               if (!tab) throw Error('Fixture source tab missing');
-              await approveContextLink({menuItemId:'rdlm-add', linkUrl:url, pageUrl:tab.url}, tab);
+              await approveContextLink({menuItemId:'rdm-add', linkUrl:url, pageUrl:tab.url}, tab);
             }""", fixture_url)
         context_approval = opened.value
         expect(context_approval.locator("#accept")).to_be_enabled()
@@ -478,7 +478,7 @@ document.querySelector('#generated').onclick = () => {{
         result["checks"].append("real context-menu callback opens approval; only its approval click delivers the exact file")
 
         replace_output = default_folder / "replace-approved.zip"
-        old_bytes = b"RDLM isolated QA previous file"
+        old_bytes = b"RDM isolated QA previous file"
         replace_output.write_bytes(old_bytes)
         before = native_adds()
         replace = manual_approval(fixture_url)
@@ -549,7 +549,7 @@ document.querySelector('#generated').onclick = () => {{
 
         # QA-only host grants; production still requires the user's global consent.
         assert await_global_capture(worker)
-        context.add_cookies([{'name': 'rdlm_qa_session', 'value': 'fixture-only',
+        context.add_cookies([{'name': 'rdm_qa_session', 'value': 'fixture-only',
                              'url': fixture_url.rsplit('/', 1)[0], 'httpOnly': True, 'sameSite': 'Lax'}])
         before = native_adds()
         before_browser = len(downloads_snapshot())
@@ -757,7 +757,7 @@ document.querySelector('#generated').onclick = () => {{
         if engine:
             if engine.poll() is None:
                 try:
-                    subprocess.run([str(binary_dir / "rdlm.exe"), "exit"], env=env, capture_output=True, timeout=10, creationflags=subprocess.CREATE_NO_WINDOW)
+                    subprocess.run([str(binary_dir / "rdm.exe"), "exit"], env=env, capture_output=True, timeout=10, creationflags=subprocess.CREATE_NO_WINDOW)
                     engine.wait(timeout=10)
                 except subprocess.TimeoutExpired:
                     engine.terminate()
@@ -778,10 +778,10 @@ def main():
     args = parser.parse_args()
     if args.tray_hidden and not args.gui:
         parser.error("--tray-hidden requires --gui")
-    for name in ["rdlm.exe", "rdlm-server.exe", "rdlm-native-host.exe"]:
+    for name in ["rdm.exe", "rdm-server.exe", "rdm-native-host.exe"]:
         if not (args.bin / name).is_file():
             parser.error(f"Build missing: {args.bin / name}")
-    artifact_root = Path(tempfile.mkdtemp(prefix="rdlm-approval-ui-qa-", dir=TEMP))
+    artifact_root = Path(tempfile.mkdtemp(prefix="rdm-approval-ui-qa-", dir=TEMP))
     server = ThreadingHTTPServer(("127.0.0.1", 0), Fixture)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:

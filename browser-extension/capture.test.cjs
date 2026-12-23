@@ -42,7 +42,7 @@ test('capture cancels browser before approval; accept delivers once', async () =
   assert.equal(h.data['capture:7'], undefined);
 });
 test('filename event missing extension attribution never recaptures browser fallback', async () => {
-  const h = setup({ item: { byExtensionId: 'rdlm-extension' } });
+  const h = setup({ item: { byExtensionId: 'rdm-extension' } });
   const eventItem = { ...h.item };
   delete eventItem.byExtensionId;
   let suggested = false;
@@ -126,7 +126,7 @@ test('approval read rejects Chrome downloads resumed outside approval window', a
   assert.ok(!h.calls.includes('native'));
   assert.equal(h.data['capture:7'], undefined);
 });
-test('closing Chrome Save As keeps RDLM approval usable and sends once', async () => {
+test('closing Chrome Save As keeps RDM approval usable and sends once', async () => {
   const h = setup();
   await h.run('captureCreated(' + JSON.stringify(h.item) + ')');
   h.item.state = 'interrupted';

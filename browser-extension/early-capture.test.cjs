@@ -9,7 +9,7 @@ function setup(options = {}) {
   const listeners = {};
   const context = vm.createContext({ URL, URLSearchParams, Date, self:{addEventListener(){}}, captureAllowed: async () => options.allowed !== false, crypto: require('node:crypto').webcrypto,
     hostPattern(value) { const url = new URL(value); return `${url.protocol}//${url.hostname}/*`; }, chrome: {
-    runtime: { getURL: path => `chrome-extension://rdlm/${path}`, onStartup:{addListener(){}} },
+    runtime: { getURL: path => `chrome-extension://rdm/${path}`, onStartup:{addListener(){}} },
     webRequest:{onBeforeRedirect:{addListener(){}}},
     storage: { session:{async get(){return {}; }},local: {
       async get(key) { return Object.fromEntries((Array.isArray(key) ? key : [key]).map(name => [name, structuredClone(data[name])])); },
@@ -33,7 +33,7 @@ function setup(options = {}) {
   vm.runInContext(fs.readFileSync(__dirname + '/capture-settings.js', 'utf8'), context);
   context.captureAllowed = async () => options.allowed !== false && data.autoCapture !== false;
   vm.runInContext(fs.readFileSync(__dirname + '/early-capture.js', 'utf8'), context);
-  const sender = { url: 'chrome-extension://rdlm/confirm.html?link=test', tab: { id: 1 } };
+  const sender = { url: 'chrome-extension://rdm/confirm.html?link=test', tab: { id: 1 } };
   return { data, calls, listeners, open(url, name, referrer) {
     return vm.runInContext(`openLinkApproval(${JSON.stringify(url)}, ${JSON.stringify(name)}, ${JSON.stringify(referrer)})`, context);
   }, async message(action, values = {}, from = sender) {
@@ -79,18 +79,18 @@ test('early approval forwards custom destination once', async () => {
 });
 test('site enable injects both worlds into current tab before returning', async () => {
   const h = setup();
-  await h.message('enable', {origin:'https://example.test',tabId:42}, {url:'chrome-extension://rdlm/popup.html'});
+  await h.message('enable', {origin:'https://example.test',tabId:42}, {url:'chrome-extension://rdm/popup.html'});
   const scripts = h.calls.filter(call => call.injection).map(call => call.injection);
   assert.deepEqual(scripts.map(script => script.world), ['ISOLATED','MAIN']);
   assert.ok(scripts.every(script => script.target.tabId === 42 && script.injectImmediately));
   const changed = setup({tabUrl:'https://other.test/files'});
-  await assert.rejects(changed.message('enable', {origin:'https://example.test',tabId:42}, {url:'chrome-extension://rdlm/popup.html'}), /tab berubah/);
+  await assert.rejects(changed.message('enable', {origin:'https://example.test',tabId:42}, {url:'chrome-extension://rdm/popup.html'}), /tab berubah/);
   assert.equal(changed.calls.filter(call => call.injection).length, 0);
   assert.equal(changed.data.captureSitePatterns, undefined);
 });
 test('legacy site enable preserves global off and does not inject scripts', async () => {
   const h = setup({initial:{autoCapture:false,captureScope:'sites'}});
-  const popup = {url:'chrome-extension://rdlm/popup.html'};
+  const popup = {url:'chrome-extension://rdm/popup.html'};
   await h.message('enable', {origin:'https://example.test',tabId:42}, popup);
   assert.equal(h.data.autoCapture, false);
   assert.deepEqual(h.data.captureSitePatterns, ['https://example.test/*']);
@@ -170,14 +170,14 @@ test('manual approval rejects unsafe destinations and drops unsafe referrers', a
 test('site registration needs granted permission and exact popup sender', async () => {
   const h = setup({ granted: false });
   await assert.rejects(h.message('enable', { origin: 'https://example.test' }));
-  await assert.rejects(h.message('enable', { origin: 'https://example.test' }, { url: 'chrome-extension://rdlm/popup.html' }), /Izin/);
+  await assert.rejects(h.message('enable', { origin: 'https://example.test' }, { url: 'chrome-extension://rdm/popup.html' }), /Izin/);
   const allowed = setup();
-  await allowed.message('enable', { origin: 'https://example.test' }, { url: 'chrome-extension://rdlm/popup.html' });
+  await allowed.message('enable', { origin: 'https://example.test' }, { url: 'chrome-extension://rdm/popup.html' });
   assert.deepEqual(Array.from(allowed.calls[0][0].matches), ['https://example.test/*']);
 });
 test('site registration drops the port so content scripts match cPanel pages', async () => {
   const h = setup();
-  await h.message('enable', { origin: 'https://panel.example.test:2083' }, { url: 'chrome-extension://rdlm/popup.html' });
+  await h.message('enable', { origin: 'https://panel.example.test:2083' }, { url: 'chrome-extension://rdm/popup.html' });
   assert.deepEqual(Array.from(h.calls[0][0].matches), ['https://panel.example.test/*']);
   assert.equal(h.calls[1][0].world, 'MAIN');
   assert.equal(h.calls[1][0].runAt, 'document_start');

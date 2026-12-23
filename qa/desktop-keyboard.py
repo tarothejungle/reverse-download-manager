@@ -1,4 +1,4 @@
-"""Native keyboard/UIA checks using isolated RDLM configuration and no registry writes."""
+"""Native keyboard/UIA checks using isolated RDM configuration and no registry writes."""
 import argparse
 import ctypes
 from itertools import product
@@ -20,7 +20,7 @@ from desktop_visibility import focus_edges
 
 BASE = Path(__file__).resolve().parents[1]
 ARTIFACTS = Path(tempfile.mkdtemp(
-    prefix="rdlm-keyboard-qa-",
+    prefix="rdm-keyboard-qa-",
     dir=Path(os.environ["LOCALAPPDATA"]) / "Temp" / "opencode",
 ))
 report = {"checks": [], "artifacts": str(ARTIFACTS), "status": "running"}
@@ -31,7 +31,7 @@ parser.add_argument("--bin-dir", type=Path, default=BASE / "target/debug",
                     help="Directory containing the GUI and CLI binaries under test")
 args = parser.parse_args()
 args.bin_dir = args.bin_dir.resolve()
-for executable in ["rdlm-gui.exe", "rdlm.exe"]:
+for executable in ["rdm-gui.exe", "rdm.exe"]:
     if not (args.bin_dir / executable).is_file():
         parser.error("Missing binary: " + str(args.bin_dir / executable))
 report["bin_dir"] = str(args.bin_dir)
@@ -40,7 +40,7 @@ ctypes.windll.user32.GetForegroundWindow.restype = ctypes.c_void_p
 
 def require_foreground():
     if ctypes.windll.user32.GetForegroundWindow() != native.handle:
-        raise AssertionError("Desktop focus left the isolated RDLM window; input stopped")
+        raise AssertionError("Desktop focus left the isolated RDM window; input stopped")
 
 
 def send_keys(keys):
@@ -110,9 +110,9 @@ try:
         root.mkdir()
         (root / "settings.json").write_text(json.dumps({"apiEnabled": False}), encoding="utf-8")
         (root / "ui-theme.txt").write_text(theme, encoding="utf-8")
-        env = dict(os.environ, RDLM_CONFIG_DIR=str(root))
+        env = dict(os.environ, RDM_CONFIG_DIR=str(root))
         log = (root / "native.log").open("w", encoding="utf-8")
-        process = subprocess.Popen([str(args.bin_dir / "rdlm-gui.exe")], env=env, stdout=log, stderr=log)
+        process = subprocess.Popen([str(args.bin_dir / "rdm-gui.exe")], env=env, stdout=log, stderr=log)
         try:
             native = Desktop(backend="win32").window(process=process.pid, title_re="Reverse Download Manager.*")
             native.wait("visible", timeout=30)
@@ -231,7 +231,7 @@ try:
             tab_to(resume.window_text())
             send_keys("{ENTER}")
             check(case + ": start restores running queue state", lambda: pause.wait("exists enabled", timeout=8))
-            reply = subprocess.run([str(args.bin_dir / "rdlm.exe"), "list"], env=env,
+            reply = subprocess.run([str(args.bin_dir / "rdm.exe"), "list"], env=env,
                                    timeout=10, capture_output=True, text=True)
             assert reply.returncode == 0 and json.loads(reply.stdout) == [], "keyboard QA changed isolated downloads"
         except BaseException as error:
@@ -247,7 +247,7 @@ try:
                 report["capture_error"] = str(capture_error)
             raise
         finally:
-            subprocess.run([str(args.bin_dir / "rdlm.exe"), "exit"], env=env, timeout=15, capture_output=True)
+            subprocess.run([str(args.bin_dir / "rdm.exe"), "exit"], env=env, timeout=15, capture_output=True)
             try:
                 process.wait(timeout=15)
             except subprocess.TimeoutExpired:

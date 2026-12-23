@@ -18,7 +18,7 @@ from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 TEMP = Path(os.environ['LOCALAPPDATA']) / 'Temp/opencode'
-PAYLOAD = b'RDLM'
+PAYLOAD = b'RDM'
 
 
 class Fixture(BaseHTTPRequestHandler):
@@ -156,7 +156,7 @@ importScripts('background.js');
         for trigger in ['manual', 'auto', 'newtab']:
             page = context.new_page()
             page.goto(origin)
-            page.wait_for_function("document.documentElement.hasAttribute('data-rdlm-capture')")
+            page.wait_for_function("document.documentElement.hasAttribute('data-rdm-capture')")
             downloads = []
             observed = []
 
@@ -321,7 +321,7 @@ def main():
     parser.add_argument('--browsers', nargs='+', default=['chrome', 'edge', 'brave', 'opera'])
     parser.add_argument('--modes', nargs='+', choices=['baseline', 'candidate', 'production'], default=['baseline', 'candidate'])
     args = parser.parse_args()
-    root = Path(tempfile.mkdtemp(prefix='rdlm-attachment-probe-', dir=TEMP))
+    root = Path(tempfile.mkdtemp(prefix='rdm-attachment-probe-', dir=TEMP))
     server = ThreadingHTTPServer(('127.0.0.1', 0), Fixture)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()

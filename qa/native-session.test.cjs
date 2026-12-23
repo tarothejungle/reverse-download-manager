@@ -9,9 +9,9 @@ const os = require('node:os');
 const path = require('node:path');
 const { once } = require('node:events');
 const exec = promisify(execFile);
-// Override with RDLM_QA_BIN to run the same flow against shipped binaries.
-const bin = process.env.RDLM_QA_BIN
-  ? path.resolve(process.env.RDLM_QA_BIN)
+// Override with RDM_QA_BIN to run the same flow against shipped binaries.
+const bin = process.env.RDM_QA_BIN
+  ? path.resolve(process.env.RDM_QA_BIN)
   : path.resolve(__dirname, '../target/debug');
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -24,7 +24,7 @@ async function waitFor(check, label) {
 }
 
 async function nativeMessage(env, payload) {
-  const child = spawn(path.join(bin, 'rdlm-native-host.exe'), [], { env, windowsHide: true });
+  const child = spawn(path.join(bin, 'rdm-native-host.exe'), [], { env, windowsHide: true });
   const chunks = [];
   let stderr = '';
   child.stdout.on('data', chunk => chunks.push(chunk));
@@ -51,8 +51,8 @@ async function nativeMessage(env, payload) {
 }
 
 test('real native host transfers authenticated archive and rejects login HTML', { timeout: 45000 }, async () => {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'rdlm-native-session-'));
-  const env = { ...process.env, RDLM_CONFIG_DIR: root, RDLM_NO_WAKE: '1' };
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'rdm-native-session-'));
+  const env = { ...process.env, RDM_CONFIG_DIR: root, RDM_NO_WAKE: '1' };
   const bytes = Buffer.alloc(524288);
   for (let i = 0; i < bytes.length; i++) bytes[i] = i % 251;
   bytes.write('PK\x03\x04', 0, 'binary');
@@ -86,9 +86,9 @@ test('real native host transfers authenticated archive and rejects login HTML', 
   await once(fixture, 'listening');
   origin = `http://127.0.0.1:${fixture.address().port}`;
   await fs.writeFile(path.join(root, 'settings.json'), JSON.stringify({ apiEnabled: false }));
-  const server = spawn(path.join(bin, 'rdlm-server.exe'), [], { env, windowsHide: true, stdio: 'ignore' });
+  const server = spawn(path.join(bin, 'rdm-server.exe'), [], { env, windowsHide: true, stdio: 'ignore' });
   const serverExited = once(server, 'close');
-  const cli = (...args) => exec(path.join(bin, 'rdlm.exe'), args, { env, windowsHide: true, timeout: 10000 });
+  const cli = (...args) => exec(path.join(bin, 'rdm.exe'), args, { env, windowsHide: true, timeout: 10000 });
   try {
     await waitFor(async () => {
       try { await fs.access(path.join(root, 'app.port')); return true; } catch { return false; }

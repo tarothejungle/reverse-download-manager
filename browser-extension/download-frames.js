@@ -1,6 +1,6 @@
 (() => {
-  if (globalThis.rdlmDownloadFrames) return;
-  globalThis.rdlmDownloadFrames = true;
+  if (globalThis.rdmDownloadFrames) return;
+  globalThis.rdmDownloadFrames = true;
   const installed = new WeakSet();
   function install(frame) {
     try {
@@ -8,7 +8,7 @@
       if (!doc || installed.has(doc) || !['about:blank', 'about:srcdoc'].includes(doc.URL)) return;
       installed.add(doc);
       doc.addEventListener('click', event => {
-        if (!document.documentElement?.hasAttribute('data-rdlm-capture')) return;
+        if (!document.documentElement?.hasAttribute('data-rdm-capture')) return;
         const anchor = event.composedPath().find(node => node instanceof frame.contentWindow.HTMLAnchorElement);
         if (!anchor || !anchor.hasAttribute('download') || event.defaultPrevented ||
             event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
@@ -17,7 +17,7 @@
         event.preventDefault();
         event.stopImmediatePropagation();
         // This bridge requests approval only, never native delivery.
-        window.postMessage({ type: 'rdlm:frame-download', url: url.href,
+        window.postMessage({ type: 'rdm:frame-download', url: url.href,
           name: String(anchor.download || '').slice(0, 240) }, location.origin);
       }, true);
     } catch { /* Cross-origin frames remain owned by the browser. */ }

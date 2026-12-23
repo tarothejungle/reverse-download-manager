@@ -54,7 +54,7 @@ class MultifileCacheOracleTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.folder = Path(self.temp.name)
         self.lengths = {"fixture.bin": 262144, "nested/wanted.bin": 196613,
-                        ".rdlm-piece-cache/1.bin": 98307}
+                        ".rdm-piece-cache/1.bin": 98307}
         for relative, length in self.lengths.items():
             path = self.folder / relative
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -66,7 +66,7 @@ class MultifileCacheOracleTests(unittest.TestCase):
 
     def test_exact_v2_layout_accepts_windows_receipt_paths(self):
         self.assertEqual(multifile_cache(self.folder, self.checkpoint),
-                         self.folder / ".rdlm-piece-cache/1.bin")
+                         self.folder / ".rdm-piece-cache/1.bin")
 
     def test_old_zero_length_cache_receipt_is_rejected(self):
         self.checkpoint["receipt"]["files"][-1]["length"] = 0
@@ -74,7 +74,7 @@ class MultifileCacheOracleTests(unittest.TestCase):
             multifile_cache(self.folder, self.checkpoint)
 
     def test_missing_or_truncated_cache_is_rejected(self):
-        path = self.folder / ".rdlm-piece-cache/1.bin"
+        path = self.folder / ".rdm-piece-cache/1.bin"
         path.write_bytes(b"")
         with self.assertRaises(AssertionError):
             multifile_cache(self.folder, self.checkpoint)

@@ -15,7 +15,7 @@ function setup(tab = {}, connected = true, options = {}) {
   }
   const opened = [], messages = [], permissionRequests = [];
   const context = vm.createContext({ URL, setTimeout() {}, clearTimeout() {}, setInterval() {}, document: { querySelector: key => nodes.get(key) }, chrome: {
-    runtime: { id: 'rdlm-test', async sendMessage(message) {
+    runtime: { id: 'rdm-test', async sendMessage(message) {
       messages.push(message);
        if (message.action === 'status') return connected ? { ok: true, connected: true } : { ok: false, error: 'Host tidak tersedia' };
        if (message.action === 'approval:open') return options.approvalReply || { ok: true, opened: true };
@@ -38,7 +38,7 @@ test('missing or internal tab URL shows helpful text; connection is independent'
     assert.equal(h.nodes.get('#site-capture').disabled, true);
     assert.equal(h.nodes.get('#connection-status').textContent, 'Terhubung ke RDM');
     await h.nodes.get('#settings').listeners.click();
-    assert.deepEqual(h.opened, ['chrome://extensions/?id=rdlm-test']);
+    assert.deepEqual(h.opened, ['chrome://extensions/?id=rdm-test']);
   }
 });
 test('failed RPC status never displays connected and can be checked again', async () => {

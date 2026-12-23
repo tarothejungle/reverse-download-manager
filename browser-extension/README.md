@@ -1,5 +1,11 @@
 # RDM untuk browser Chromium Windows
 
+## Daftar link di halaman
+
+Kalau halaman punya minimal dua link file (atau sepuluh link termasuk gambar), tombol mengambang berubah jadi **N file di halaman**. Klik untuk memilih file yang mau diunduh. Magnet dan `.torrent` dibuka sebagai tinjauan di aplikasi RDM. Tidak ada yang diunduh sebelum dipilih. Link tanpa ekstensi file belum terbaca. Fitur ini untuk Chrome, Edge, dan Brave.
+
+YouTube Shorts memakai tombol yang sama seperti video YouTube biasa, termasuk di Firefox.
+
 ## Deteksi media (0.2.54)
 
 Untuk media HTTPS dari pemutar HTTPS, periksa asal pemutar di popup. Saat memilih **Unduh lewat RDM**, RDM mengirim `Referer` berupa asal pemutar (tanpa path, kueri atau fragmen), `User-Agent` browser dan cookie yang diizinkan untuk URL unduhan. Asal pemutar dapat terlihat oleh CDN dan tujuan pengalihan. Tautan yang ditempel manual tidak membawa konteks pemutar.
@@ -25,7 +31,7 @@ eksplisit tetap hanya berasal dari consent same-origin ekstensi.
 
 Bukti fixture autentikasi loopback: source ekstensi dan binary debug baru
 lulus 60/60 pemeriksaan E2E Chrome 154, Edge 157, Brave 158 berjendela nyata,
-tanpa page error (`rdlm-approval-ui-qa-rmy3a8uz` di temp QA). File tanpa cookie
+tanpa page error (`rdm-approval-ui-qa-rmy3a8uz` di temp QA). File tanpa cookie
 mengarahkan ke login; dengan cookie fixture, approval menghasilkan tepat
 514.052 byte, nama server, dan kiriman sekali setelah klik ganda. Host QA
 dihapus dan engine terisolasi dihentikan. Tes Rust redirect nyata membuktikan
@@ -41,18 +47,18 @@ ekstensi; perlindungan redirect baru memerlukan pembaruan engine juga.
 
 Jalur attachment menjaga dokumen sumber tetap utuh melalui bridge 204 bermime
 HTML. Informasi berada di tab terpisah; persetujuan memakai popup 520 × 640.
-Keduanya hanya membawa token di alamat. Setelah RDLM mengakui penerimaan dan
+Keduanya hanya membawa token di alamat. Setelah RDM mengakui penerimaan dan
 status `accepted` tersimpan, informasi ditutup dan tab sebelumnya diaktifkan
 tanpa reload. Menutup informasi/popup sebelum kiriman atau membatalkan menutup
 capture tanpa mengunduh. Status belum pasti tidak dianggap diterima; jangan kirim
-ulang sebelum memeriksa RDLM. Informasi yang sudah berpindah URL tidak ditutup paksa.
+ulang sebelum memeriksa RDM. Informasi yang sudah berpindah URL tidak ditutup paksa.
 
 Probe penjagaan sumber lulus 21 pemeriksaan Chrome/Edge/Brave
-(`rdlm-source-probe-rn7w43tc/report.json`); E2E produksi
-`rdlm-approval-ui-qa-9uj55bzk/report.json` membuktikan file tepat 514.052 byte,
+(`rdm-source-probe-rn7w43tc/report.json`); E2E produksi
+`rdm-approval-ui-qa-9uj55bzk/report.json` membuktikan file tepat 514.052 byte,
 kiriman sekali, penutupan informasi dan fokus pada dokumen sumber yang sama.
 Ini bukan pengujian ulang situs nyata atau profil asli. Runner lifecycle terbaru
-lulus 81/81 pemeriksaan Chrome/Edge/Brave (`rdlm-approval-ui-qa-mmtfxxmf`):
+lulus 81/81 pemeriksaan Chrome/Edge/Brave (`rdm-approval-ui-qa-mmtfxxmf`):
 batal/tutup kedua permukaan, alarm kedaluwarsa nyata, restart/reopen tanpa duplikasi,
 error host QA nyata yang memblokir resend, dan dua capture bersamaan tanpa cross-close.
 Nol page errors; host QA dihapus dan engine terisolasi dihentikan.
@@ -70,13 +76,13 @@ Source lulus 112 tes ekstensi dan fixture Chrome 154 terisolasi:
 ketiga pemicu membuka persetujuan tanpa membuat unduhan Chrome; tombol
 fallback Chrome menyelesaikan tepat satu salinan tanpa loop; global off,
 pengecualian sumber, dan navigasi biasa tetap membiarkan Chrome berjalan.
-Report: `rdlm-attachment-probe-4gllaks3/report.json` di direktori temp QA.
+Report: `rdm-attachment-probe-4gllaks3/report.json` di direktori temp QA.
 Probe jalur manual/countdown/tab baru juga lulus Brave 158
-(`rdlm-attachment-probe-3k934ulh`). Probe ringan Edge masih timeout saat
+(`rdm-attachment-probe-3k934ulh`). Probe ringan Edge masih timeout saat
 pemuatan; hasilnya bukan kegagalan capture dan tidak dihitung lulus.
 E2E native memakai runner terpisah: Chrome 154, Edge 157, Brave 158 lulus
 60/60 pemeriksaan dengan payload installer 0.2.24 dan source ekstensi baru
-(`rdlm-approval-ui-qa-v_crwlj2` dan `rdlm-approval-ui-qa-nrmlc2s0`).
+(`rdm-approval-ui-qa-v_crwlj2` dan `rdm-approval-ui-qa-nrmlc2s0`).
 Kasus attachment extensionless async melalui redirect membuka persetujuan
 sebelum unduhan browser, mengirim tepat sekali setelah klik ganda, lalu
 menghasilkan 514.052 byte tepat dengan nama server. Host QA dibersihkan dan
@@ -107,13 +113,13 @@ dan menghasilkan file loopback empat byte yang cocok; GUI wake dan unduhan
 Tailscale asli belum dibuktikan oleh tes ini. Instalasi/profil pengguna tidak
 diubah. Installer 0.2.24 selesai dibangun; pemeriksaan integritas, ekstraksi,
 metadata, dan hash ketujuh file payload lulus tanpa menjalankan installer
-(`rdlm-installer-0.2.24-payload/report.json`). Host/server hasil ekstraksi
+(`rdm-installer-0.2.24-payload/report.json`). Host/server hasil ekstraksi
 0.2.24 juga lulus repro port basi dan menghasilkan fixture tepat
-(`rdlm-stale-wake-u5fouuzi`). ZIP draft 0.2.24 berisi 23 file identik source;
+(`rdm-stale-wake-u5fouuzi`). ZIP draft 0.2.24 berisi 23 file identik source;
 installer unsigned dan listing toko tetap belum tersedia.
 Paket hasil ekstraksi dan payload installer 0.2.24 lulus 57/57 pemeriksaan
 E2E Chrome/Edge/Brave, tanpa error tercatat; report
-`rdlm-approval-ui-qa-u9e1wtcn/report.json`. Cancel tidak memulai transfer,
+`rdm-approval-ui-qa-u9e1wtcn/report.json`. Cancel tidak memulai transfer,
 klik ganda mengirim sekali, fallback mengunduh sekali, konflik/replacement
 mematuhi consent, dan restart worker mempertahankan global off. Semua host
 QA dibersihkan dan engine terisolasi dihentikan. Izin fixture dipasang hanya
@@ -138,7 +144,7 @@ Brave terdeteksi di mesin pengembangan; Opera belum terdeteksi pada 2026-11-16.
 
 1. Instal RDM 0.2.41 atau lebih baru. Installer mendaftarkan host Chrome dan Firefox untuk akun Windows ini.
 2. Buka `chrome://extensions`, aktifkan **Developer mode**, pilih **Load unpacked**.
-3. Pilih folder `browser-extension` di lokasi instalasi RDM. Klik ikon ekstensi untuk membuka koneksi.
+3. Pilih folder sesuai nama browser di `Ekstensi Browser` pada lokasi instalasi RDM, atau `browser-extension` dari kode sumber. Klik ikon ekstensi untuk membuka koneksi.
 
 Gunakan **Hubungkan Chrome (manual)** hanya untuk ID khusus. Jika host dimiliki pemasangan lain, jangan hapus registrasi secara paksa.
 
@@ -230,7 +236,7 @@ Referensi API: [Chrome downloads](https://developer.chrome.com/docs/extensions/r
 `onCreated` berjalan saat unduhan dimulai; `pause` hanya menjeda transfer.
 `saveAs` merupakan opsi `downloads.download`, bukan properti saran
 `onDeterminingFilename`. Tidak ada jaminan penekanan Save As global untuk
-unduhan situs pada kontrak API tersebut. RDLM memakai penangkapan sebelum
+unduhan situs pada kontrak API tersebut. RDM memakai penangkapan sebelum
 navigasi dan pembatalan sebelum persetujuan, bukan mengubah setelan browser
 atau menutup dialog paksa.
 
@@ -238,7 +244,7 @@ Verifikasi source 0.2.31: 129 tes Node lulus. Chrome 154.0.8037.93 headed
 lulus E2E persetujuan, native host, engine, pengiriman sekali, konflik file dan
 fallback eksplisit. Event nama file yang kehilangan `byExtensionId` kini
 memakai state unduhan terbaru agar fallback tidak ditangkap ulang.
-Report: `rdlm-approval-ui-qa-hlrnfgnl/report.json` di temp opencode.
+Report: `rdm-approval-ui-qa-hlrnfgnl/report.json` di temp opencode.
 
 Runner `qa/browser-capture-e2e.py` juga menguji ekstensi terdaftar yang nyata,
 bridge MAIN/ISOLATED, halaman persetujuan, native host dan engine terisolasi.
@@ -248,20 +254,20 @@ per browser. Termasuk tiga pola awal, kiriman ganda yang hanya dikirim sekali,
 file loopback tepat 514.052 byte, fallback sekali, konflik nama, persetujuan
 replacement, global off, worker restart dan kegagalan host. Host QA dibersihkan
 dan engine terisolasi dihentikan. Report temp opencode:
-`rdlm-approval-ui-qa-971ozhbk/report.json`.
+`rdm-approval-ui-qa-971ozhbk/report.json`.
 
 Installer desktop tidak mengemas source ekstensi; memperbarui installer saja
 tidak memperbarui penangkap di browser. Paket ekstensi tetap draft lokal sampai
 listing toko tersedia. Tidak ada publikasi atau perubahan profil pengguna.
 Opera, situs Meridian asli, dan dialog Save As OS belum dibuktikan oleh run ini.
 
-Run ulang `rdlm-approval-ui-qa-cmmn6vc2/report.json` lulus 19 pemeriksaan
+Run ulang `rdm-approval-ui-qa-cmmn6vc2/report.json` lulus 19 pemeriksaan
 per browser (57 total), menambahkan pengujian global off pada link programmatic
 dan pemeriksaan tepat satu jendela persetujuan tanpa jendela browser tambahan.
 
 Paket final lokal 0.2.23: ZIP diekstrak dan dipakai sebagai `--extension`,
 bersama `target/release` 0.2.23. Chrome/Edge/Brave kembali lulus 57/57,
 tanpa page error. Opera tidak tersedia, bukan lulus. Report temp opencode:
-`rdlm-approval-ui-qa-ccp_pgen/report.json`. Seluruh 23 file ZIP cocok byte
+`rdm-approval-ui-qa-ccp_pgen/report.json`. Seluruh 23 file ZIP cocok byte
 dengan source runtime, integritas arsip dan manifest 0.2.23 lulus.
 Hash payload installer 0.2.23 cocok build release yang dipakai run ini.

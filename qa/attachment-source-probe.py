@@ -35,7 +35,7 @@ def probe(pw, browser, root, origin):
         return {'browser': browser, 'status': 'unavailable'}
     extension = root / browser / 'extension'
     extension.mkdir(parents=True)
-    manifest = {'manifest_version': 3, 'name': 'RDLM source QA', 'version': '1.0',
+    manifest = {'manifest_version': 3, 'name': 'RDM source QA', 'version': '1.0',
                 'permissions': ['storage', 'tabs', 'webRequest', 'declarativeNetRequestWithHostAccess'],
                 'host_permissions': ['http://127.0.0.1/*'],
                 'background': {'service_worker': 'worker.js'},
@@ -125,7 +125,7 @@ def probe(pw, browser, root, origin):
 
 
 def main():
-    root = Path(tempfile.mkdtemp(prefix='rdlm-source-probe-', dir=fixture.TEMP))
+    root = Path(tempfile.mkdtemp(prefix='rdm-source-probe-', dir=fixture.TEMP))
     server = ThreadingHTTPServer(('127.0.0.1', 0), fixture.Fixture)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()

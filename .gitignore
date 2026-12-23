@@ -8,10 +8,10 @@ __pycache__/
 # Internal notes and design drafts (kept locally only)
 /anti-slop/
 /CHROMEWEBSTORE.md
-/crates/rdlm-torrent/HANDOFF.md
+/crates/rdm-torrent/HANDOFF.md
 /branding/*
 !/branding/fonts/
 !/branding/kit/
 !/branding/ui-icons/
-!/branding/rdlm*
+!/branding/rdm*
 !/branding/windows-resource.rs

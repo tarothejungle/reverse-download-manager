@@ -33,7 +33,7 @@ function click(options = {}) {
 test('blank frame programmatic download requests approval without native delivery', () => {
   const h = click();
   assert.equal(h.event.defaultPrevented, true);
-  assert.equal(h.messages[0].type, 'rdlm:frame-download');
+  assert.equal(h.messages[0].type, 'rdm:frame-download');
 });
 test('ordinary frames, anchors, modified clicks and unsafe URLs remain untouched', () => {
   for (const options of [{ documentUrl: 'https://source.test/embed' }, { download: false },

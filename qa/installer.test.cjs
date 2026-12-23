@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const source = fs.readFileSync(path.join(__dirname, '../installer/rdlm.iss'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '../installer/rdm.iss'), 'utf8');
 
 test('installer ships exactly the video binaries verified by the engine', () => {
   const hashes = fs.readFileSync(path.join(__dirname, '../installer/video-tools.sha256'), 'utf8');
@@ -17,7 +17,7 @@ test('installer ships exactly the video binaries verified by the engine', () => 
 });
 
 test('installer keeps product shortcut and removes obsolete Chrome shortcut on upgrade', () => {
-  assert.match(source, /Name: "\{group\}\\RDM - Reverse Download Manager"; Filename: "\{app\}\\rdlm-gui.exe"/);
+  assert.match(source, /Name: "\{group\}\\RDM - Reverse Download Manager"; Filename: "\{app\}\\rdm-gui.exe"/);
   assert.match(source, /Type: files; Name: "\{group\}\\Reverse Download Manager.lnk"/);
   assert.doesNotMatch(source, /Name: "\{group\}\\Daftarkan Chrome";/);
   assert.match(source, /Type: files; Name: "\{group\}\\Daftarkan Chrome.lnk"/);
@@ -29,12 +29,16 @@ test('uninstaller remains discoverable and requests graceful shutdown without de
   assert.match(source, /Name: "\{group\}\\Uninstall RDM - Reverse Download Manager"; Filename: "\{uninstallexe\}"/);
   assert.match(source, /\[UninstallRun\][\s\S]*Parameters: "exit"/);
   assert.doesNotMatch(source, /\[UninstallDelete\]/);
-  assert.doesNotMatch(source, /NativeMessagingHosts\\(?!com\.rdlm)/);
+  assert.doesNotMatch(source, /NativeMessagingHosts\\(?!com\.rdm)/);
 });
 
 test('installer includes local extension and explicit Chrome registration helper', () => {
-  assert.match(source, /Source: "\.\.\\browser-extension\\\*"; DestDir: "\{app\}\\browser-extension"; Excludes: "\*\.test\.\*,README\.md"; Flags: ignoreversion recursesubdirs/);
-  assert.match(source, /Source: "register-chrome\.ps1"; DestDir: "\{app\}\\installer"/);
+  const shipped = [...source.matchAll(/^Source: "\.\.\\(\w+)-extension\\\*"; DestDir: "\{app\}\\Ekstensi Browser\\(\w+)"; Excludes: "\*\.test\.\*,README\.md"; Flags: ignoreversion recursesubdirs/gm)];
+  assert.deepEqual(shipped.map(match => [match[2], match[1]]), [['Chrome', 'browser'], ['Edge', 'browser'], ['Brave', 'browser'], ['Firefox', 'firefox']]);
+  for (const old of ['browser-extension', 'firefox-extension']) {
+    assert.ok(source.includes(`DestDir: "{app}\\${old}"; Check: DirExists(ExpandConstant('{app}\\${old}'))`), `${old} is only updated where it already exists`);
+  }
+  assert.match(source, /Source: "register-chrome\.ps1"; DestDir: "\{app\}\\browser-host"/);
   assert.match(source, /Name: "\{group\}\\Hubungkan Chrome \(manual\)"/);
   const run = source.split('[Run]')[1].split('[UninstallRun]')[0];
   assert.match(run, /register-chrome\.ps1.*-Automatic/);
