@@ -11,7 +11,7 @@ if ($file.Length -eq 0 -or $file.VersionInfo.ProductVersion.Trim() -ne $Version 
     throw 'Metadata installer baru tidak valid; rilis lama tidak dihapus.'
 }
 Get-ChildItem -LiteralPath $DistPath -File | ForEach-Object {
-    if ($_.Name -match '^RDLM-Setup-(\d+\.\d+\.\d+)\.exe$' -and [version]$Matches[1] -lt [version]$Version) {
+    if ($_.Name -match '^RDM-Setup-(\d+\.\d+\.\d+)\.exe$' -and [version]$Matches[1] -lt [version]$Version) {
         Remove-Item -LiteralPath $_.FullName -ErrorAction Stop
         Write-Host "Installer lama dihapus: $($_.Name)"
     }

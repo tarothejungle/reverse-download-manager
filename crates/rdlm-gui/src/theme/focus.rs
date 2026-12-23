@@ -105,7 +105,8 @@ pub fn finish(ctx: &Context) {
         let mut end = start + 1;
         while end < targets.len()
             && targets[end].group == targets[start].group
-            && targets[end].rect.top() < bottom
+            // List rows touch, and rounding must not join two of them.
+            && targets[end].rect.top() < bottom - 1.0
         {
             end += 1;
         }

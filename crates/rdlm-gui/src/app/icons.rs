@@ -1,56 +1,69 @@
-//! Icon textures for the header buttons and toolbar buttons, drawn as white
-//! RGBA rasters (branding/ui-icons; toolbar generator included there) and
-//! tinted with the theme text color at draw time.
+//! White 32 px glyphs from branding/ui-icons (generate.py), drawn at 14 to
+//! 20 px and tinted with the theme colors at draw time.
 
-#[derive(Clone)]
-pub(super) struct Icons {
-    pub gear: egui::TextureHandle,
-    pub sun: egui::TextureHandle,
-    pub moon: egui::TextureHandle,
-    pub funnel: egui::TextureHandle,
-    pub sort: egui::TextureHandle,
-    pub bulk: egui::TextureHandle,
-    pub plus: egui::TextureHandle,
+macro_rules! icons {
+    ($($name:ident),+ $(,)?) => {
+        #[derive(Clone)]
+        pub(super) struct Icons {
+            $(pub $name: egui::TextureHandle),+
+        }
+
+        impl Icons {
+            pub fn load(ctx: &egui::Context) -> Self {
+                Self {
+                    $($name: ctx.load_texture(
+                        concat!("rdlm-icon-", stringify!($name)),
+                        egui::ColorImage::from_rgba_unmultiplied([32, 32], raster(stringify!($name))),
+                        egui::TextureOptions::LINEAR,
+                    )),+
+                }
+            }
+        }
+
+        pub(super) fn raster(name: &str) -> &'static [u8] {
+            match name {
+                $(stringify!($name) => include_bytes!(concat!(
+                    "../../../../branding/ui-icons/", stringify!($name), "-32.rgba"
+                )),)+
+                _ => unreachable!("unknown icon {name}"),
+            }
+        }
+
+        #[cfg(test)]
+        pub(super) const NAMES: &[&str] = &[$(stringify!($name)),+];
+    };
 }
 
+icons!(
+    all, down, pause, play, clock, check, warn, torrent, retry, open, find, sort, plus, close,
+    folder, trash, copy, browser, settings, moon, sun, archive, video, audio, disc, document, image,
+    program, file,
+);
+
 impl Icons {
-    pub fn load(ctx: &egui::Context) -> Self {
-        let load = |name: &str, bytes: &'static [u8]| {
-            ctx.load_texture(
-                name,
-                egui::ColorImage::from_rgba_unmultiplied([64, 64], bytes),
-                egui::TextureOptions::LINEAR,
-            )
-        };
-        Self {
-            gear: load(
-                "rdlm-icon-gear",
-                include_bytes!("../../../../branding/ui-icons/gear-64.rgba"),
-            ),
-            sun: load(
-                "rdlm-icon-sun",
-                include_bytes!("../../../../branding/ui-icons/sun-64.rgba"),
-            ),
-            moon: load(
-                "rdlm-icon-moon",
-                include_bytes!("../../../../branding/ui-icons/moon-64.rgba"),
-            ),
-            funnel: load(
-                "rdlm-icon-funnel",
-                include_bytes!("../../../../branding/ui-icons/funnel-64.rgba"),
-            ),
-            plus: load(
-                "rdlm-icon-plus",
-                include_bytes!("../../../../branding/ui-icons/plus-64.rgba"),
-            ),
-            sort: load(
-                "rdlm-icon-sort",
-                include_bytes!("../../../../branding/ui-icons/sort-64.rgba"),
-            ),
-            bulk: load(
-                "rdlm-icon-bulk",
-                include_bytes!("../../../../branding/ui-icons/bulk-64.rgba"),
-            ),
+    /// Shared copy; texture handles are reference counted.
+    pub fn of(ctx: &egui::Context) -> Self {
+        let id = egui::Id::new("rdlm-icons");
+        if let Some(icons) = ctx.data(|data| data.get_temp::<Self>(id)) {
+            return icons;
+        }
+        let icons = Self::load(ctx);
+        ctx.data_mut(|data| data.insert_temp(id, icons.clone()));
+        icons
+    }
+
+    pub fn for_file(&self, name: &str) -> &egui::TextureHandle {
+        let extension = name.rsplit_once('.').map(|(_, ext)| ext.to_ascii_lowercase());
+        match extension.as_deref().unwrap_or_default() {
+            "zip" | "7z" | "rar" | "gz" | "tar" | "xz" | "bz2" | "zst" | "tgz" | "cab" => &self.archive,
+            "mp4" | "mkv" | "webm" | "mov" | "avi" | "m4v" | "ts" | "flv" | "wmv" => &self.video,
+            "mp3" | "flac" | "m4a" | "wav" | "ogg" | "opus" | "aac" | "wma" => &self.audio,
+            "iso" | "img" | "vhd" | "vhdx" | "dmg" => &self.disc,
+            "png" | "jpg" | "jpeg" | "gif" | "webp" | "svg" | "bmp" | "avif" | "psd" => &self.image,
+            "exe" | "msi" | "msix" | "apk" | "bat" | "deb" | "rpm" | "jar" => &self.program,
+            "pdf" | "doc" | "docx" | "xls" | "xlsx" | "ppt" | "pptx" | "txt" | "md" | "csv" | "epub"
+            | "odt" | "rtf" => &self.document,
+            _ => &self.file,
         }
     }
 }

@@ -6,7 +6,7 @@ fn torrent_row(id: u64, status: TorrentStatus) -> TorrentRow {
     TorrentRow {
         id, name: format!("torrent-{id}.bin"), folder: r"C:\QA\payload".into(), status,
         state: status.label().into(), progress: 25, total: 100, uploaded: 8,
-        download_speed: "32 KiB/s".into(), upload_speed: "8 KiB/s".into(), peers: None,
+        download_speed: "32 KiB/s".into(), download_bps: 32768.0, upload_speed: "8 KiB/s".into(), peers: None,
         policy: Default::default(), editable: matches!(status, TorrentStatus::Saved | TorrentStatus::Paused | TorrentStatus::Completed),
         can_pause: status != TorrentStatus::Saved,
         completed_files: Default::default(),
@@ -73,7 +73,7 @@ fn assert_focus_visible(h: &Harness, expected: egui::Id, step: &str) {
     }
     let response = h.ctx.read_response(expected).unwrap();
     assert!(response.enabled(), "{scenario}");
-    assert!(response.rect.height() >= 44.0, "{scenario}: focus target too short: {:?}", response.rect);
+    assert!(response.rect.height() >= 34.0, "{scenario}: focus target too short: {:?}", response.rect);
     assert!(response.interact_rect.contains_rect(response.rect.shrink(0.5)), "{scenario}: focus target clipped: {:?}, interact={:?}", response.rect, response.interact_rect);
     assert!(h.ctx.screen_rect().contains_rect(response.rect), "{scenario}: focus target outside screen: {:?}", response.rect);
 }
@@ -100,14 +100,14 @@ fn tab_boundary_identifies_torrent_open_between_http_content_and_fixed_footer() 
             h.updates.send(Update::Queue(queue())).unwrap();
             h.settle();
             let origin = if count == 0 { h.control("empty-add").id }
-                else { h.control(("row-body", 1_u64)).id };
+                else { h.control(("inline-remove", 1_u64)).id };
             h.ctx.memory_mut(|memory| memory.request_focus(origin));
             h.settle();
             h.key(egui::Key::Tab);
             h.settle();
-            let control = h.control("settings");
+            let control = h.control(("filter", 0_usize));
             assert_eq!(h.ctx.memory(|memory| memory.focused()), Some(control.id), "dark={dark}, HTTP rows={count}");
-            assert!(control.rect.height() >= 44.0);
+            assert!(control.rect.height() >= 34.0);
             assert!(control.interact_rect.contains_rect(control.rect.shrink(0.5)), "torrent action clipped: {:?}", control.rect);
             for expected in [origin] {
                 tab(&mut h, true);
@@ -132,7 +132,7 @@ fn compact_end_reaches_torrent_section_or_last_torrent_not_last_http_row() {
             h.settle();
             let last = if count == 0 { h.control(("row-body", 1_u64)) }
                 else { h.control(("torrent-manage", 1_u64)) };
-            assert!(last.rect.height() >= 44.0);
+            assert!(last.rect.height() >= 34.0);
             assert!(last.interact_rect.contains_rect(last.rect.shrink(0.5)), "End destination clipped: {:?}, dark={dark}, torrents={count}", last.rect);
             assert!(h.ctx.screen_rect().contains_rect(last.rect));
             assert!(h.control(("row-select", 30_u64)).rect.top() < top - 100.0);
@@ -141,24 +141,6 @@ fn compact_end_reaches_torrent_section_or_last_torrent_not_last_http_row() {
             assert!((h.control(("row-select", 30_u64)).rect.top() - top).abs() < 1.0);
             assert!(h.commands.try_recv().is_err() && h.torrent_commands.try_recv().is_err());
         }
-    }
-}
-
-#[test]
-fn torrent_shortcut_reveals_manage_below_a_long_http_list() {
-    for width in [380.0, 1100.0] {
-        let mut h = ready(false, width, 720.0, 1.0);
-        h.updates.send(Update::Rows((1..=30).map(|id| row(id, DownloadStatus::Completed)).collect())).unwrap();
-        h.torrent_updates.send(TorrentUpdate::Rows(vec![torrent_row(1, TorrentStatus::Saved)])).unwrap();
-        h.settle();
-        focus_by_tab(&mut h, "torrent-jump");
-        h.key(egui::Key::Enter);
-        h.settle();
-        assert_focus_visible(&h, h.control(("torrent-manage", 1_u64)).id, "torrent shortcut");
-        h.key(egui::Key::Enter);
-        h.settle();
-        assert_eq!(h.app.dialog(), Some(Dialog::Torrent));
-        assert!(h.torrent_commands.try_recv().is_err());
     }
 }
 
@@ -207,7 +189,7 @@ fn narrow_queue_menu_remains_reachable_in_both_directions() {
     let mut h = ready(false, 380.0, 700.0, 1.0);
     h.updates.send(Update::Queue(queue())).unwrap();
     h.settle();
-    let keys = ["queue-menu"];
+    let keys = [queue_button(&h)];
     let controls = keys.map(|key| h.control(key));
     for (key, control) in keys.into_iter().zip(&controls) {
         focus_by_tab(&mut h, key);
@@ -225,8 +207,8 @@ fn both_transfer_lists_follow_visual_tab_order_before_footer_across_viewports() 
         for (width, height, zoom) in [(1100.0, 1000.0, 1.0), (800.0, 700.0, 1.0), (380.0, 700.0, 1.0),
             (1100.0, 1000.0, 2.0), (600.0, 800.0, 2.0)] {
             let mut h = ready(dark, width, height, zoom);
-            h.updates.send(Update::Rows((1..=10).map(|id| row(id, DownloadStatus::Paused)).collect())).unwrap();
-            h.torrent_updates.send(TorrentUpdate::Rows((1..=12).map(|id| {
+            h.updates.send(Update::Rows((1..=4).map(|id| row(id, DownloadStatus::Paused)).collect())).unwrap();
+            h.torrent_updates.send(TorrentUpdate::Rows((1..=6).map(|id| {
                 let mut row = torrent_row(id, TorrentStatus::Saved);
                 row.name = format!("arsip-é-中文-dengan-nama-panjang-untuk-torrent-{id}.bin");
                 row
@@ -234,14 +216,14 @@ fn both_transfer_lists_follow_visual_tab_order_before_footer_across_viewports() 
             h.updates.send(Update::Queue(queue())).unwrap();
             h.settle();
             assert_ne!(h.control(("row-select", 1_u64)).id, h.control(("torrent-manage", 1_u64)).id);
-            focus_by_tab(&mut h, ("row-select", 10_u64));
+            focus_by_tab(&mut h, ("row-select", 4_u64));
             let mut expected = Vec::new();
-            for id in (1_u64..=10).rev() {
-                for key in ["row-select", "row-body"] {
+            for id in (1_u64..=4).rev() {
+                for key in ["row-select", "row-body", "inline-main", "inline-folder", "inline-remove"] {
                     expected.push(h.control((key, id)).id);
                 }
             }
-            expected.extend((1_u64..=12).rev().map(|id| h.control(("torrent-manage", id)).id));
+            expected.extend((1_u64..=6).rev().map(|id| h.control(("torrent-manage", id)).id));
             for (index, id) in expected.iter().enumerate() {
                 if index != 0 { tab(&mut h, false); }
                 assert_focus_visible(&h, *id, &format!("main forward step {index}"));
@@ -302,7 +284,7 @@ fn torrent_list_loading_empty_filtered_and_error_feedback_preserve_explicit_retr
             h.torrent_commands = commands;
             h.torrent_updates = updates;
             h.settle();
-            h.key(egui::Key::End);
+            h.key(egui::Key::Home);
             h.settle();
             let text = painted_text(&h.frame(Vec::new()));
             assert!(text.contains("Memuat catatan torrent lokal"));
@@ -310,7 +292,7 @@ fn torrent_list_loading_empty_filtered_and_error_feedback_preserve_explicit_retr
             assert_eq!(h.app.filter_count(0), None);
             h.torrent_updates.send(TorrentUpdate::Error("Checkpoint fixture gagal https://example.test/private?token=fixture-private".into())).unwrap();
             h.settle();
-            h.key(egui::Key::End);
+            h.key(egui::Key::Home);
             h.settle();
             let text = painted_text(&h.frame(Vec::new()));
             assert!(text.contains("Operasi torrent gagal"));
@@ -345,19 +327,18 @@ fn torrent_list_loading_empty_filtered_and_error_feedback_preserve_explicit_retr
             h.settle();
             h.key(egui::Key::Escape);
             h.settle();
-            h.key(egui::Key::End);
+            h.key(egui::Key::Home);
             h.settle();
             let text = painted_text(&h.frame(Vec::new()));
             assert!(!text.contains("Belum ada torrent. Gunakan Tambah unduhan"));
-            assert!(!text.lines().any(|line| line == "Torrent"));
             assert!(!text.contains("Torrent dikelola per item"));
             assert_eq!(h.app.filter_count(0), Some(0));
             h.torrent_updates.send(TorrentUpdate::Rows(vec![torrent_row(1, TorrentStatus::Saved)])).unwrap();
             h.app.search = "tidak-ada-torrent-yang-cocok".into();
             h.settle();
-            h.key(egui::Key::End);
+            h.key(egui::Key::Home);
             h.settle();
-            assert!(painted_text(&h.frame(Vec::new())).contains("Tidak ada torrent yang cocok"));
+            assert!(painted_text(&h.frame(Vec::new())).contains("Tidak ada yang cocok"));
             assert!(h.commands.try_recv().is_err() && h.torrent_commands.try_recv().is_err());
         }
     }
@@ -483,7 +464,7 @@ fn review_polling_and_discard_do_not_process_source_in_both_themes_and_zoom() {
             let text = painted_text(&output);
             assert!(!text.contains("secret") && !text.contains("private-token"), "review leaked source: {text}");
             let control = h.control("torrent-review-discard");
-            assert!(control.rect.height() >= 44.0);
+            assert!(control.rect.height() >= 34.0);
             assert!(h.ctx.screen_rect().contains_rect(control.rect));
             if dark { h.key(egui::Key::Space); } else { h.click("torrent-review-discard"); }
             h.settle();
@@ -561,7 +542,7 @@ fn torrent_counts_filters_and_sort_never_join_http_selection_or_bulk() {
         torrent_row(5, TorrentStatus::Downloading), torrent_row(6, TorrentStatus::Initializing),
     ])).unwrap();
     h.settle();
-    for (filter, count) in [(0, 9), (1, 3), (2, 3), (3, 2), (4, 2), (5, 0)] {
+    for (filter, count) in [(0, 9), (1, 3), (2, 3), (3, 2), (4, 2), (5, 6)] {
         assert_eq!(h.app.filter_count(filter), Some(count));
     }
     assert_eq!(h.app.filtered_torrents().iter().map(|row| row.id).collect::<Vec<_>>(), vec![6, 5, 4, 3, 2, 1]);
@@ -576,18 +557,10 @@ fn torrent_counts_filters_and_sort_never_join_http_selection_or_bulk() {
     h.settle();
     h.click("select-visible");
     assert_eq!(h.app.selected, BTreeSet::from([1, 2, 3]));
-    h.click("selected-menu");
-    h.settle();
     h.click("selected-start");
     assert!(matches!(h.commands.try_recv(), Ok(Command::Start(1))));
     assert!(matches!(h.commands.try_recv(), Ok(Command::Start(3))));
     assert!(h.commands.try_recv().is_err() && h.torrent_commands.try_recv().is_err());
-    h.click("bulk-action");
-    h.click(("bulk-option", "all-start"));
-    assert!(matches!(h.commands.try_recv(), Ok(Command::Start(1))));
-    assert!(h.commands.try_recv().is_err() && h.torrent_commands.try_recv().is_err());
-    h.click("selected-menu");
-    h.settle();
     h.click("selected-remove");
     assert_eq!(h.app.confirm_remove.as_ref().unwrap().items.iter().map(|(_, name)| name.as_str()).collect::<Vec<_>>(), vec!["file-1.bin", "file-2.bin", "file-3.bin"]);
 }

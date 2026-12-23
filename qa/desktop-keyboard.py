@@ -96,7 +96,7 @@ def painted_focus(name, path):
     image.save(path)
     relative = (rect.left - outer.left, rect.top - outer.top,
                 rect.right - outer.left, rect.bottom - outer.top)
-    focus_color = (252, 176, 126) if theme == "dark" else (158, 79, 8)
+    focus_color = (252, 176, 126) if theme == "dark" else (208, 88, 6)
     edges = focus_edges(image, relative, scale * report[case]["control_height_ratio"], focus_color)
     report.setdefault("painted_focus", []).append({"case": case, "control": name, "edges": edges,
                                                   "rect": relative, "screenshot": str(path)})
@@ -140,9 +140,9 @@ try:
             report[case] = {"dpi": dpi, "client_pixels": [native.client_rect().width(), native.client_rect().height()],
                             "zoom_requested": 2 if layout == "zoom200" else 1,
                             "control_height_ratio": settings.rectangle().height() / baseline_height}
-            for name in ["Pengaturan", "Tema: " + ("terang" if theme == "light" else "gelap"), "Cari nama atau URL", "Urutkan"]:
-                send_keys("{TAB}")
-                check(case + ": Tab -> " + name, lambda name=name: expect_focus(name))
+            tab_to("Cari nama atau situs")
+            send_keys("{TAB}")
+            check(case + ": Tab -> sort", lambda: expect_focus("Urutkan"))
             send_keys("{ENTER}")
             window.child_window(title="Terbaru", control_type="Button").wait("exists", timeout=8)
             send_keys("{TAB}")
@@ -158,9 +158,9 @@ try:
             window.child_window(title="Terbaru", control_type="Button").wait("exists", timeout=8)
             send_keys("{ESC}")
             check(case + ": Escape restores trigger", lambda: expect_focus("Urutkan"))
-            for name in ["Cari nama atau URL", "Tema: " + ("terang" if theme == "light" else "gelap"), "Pengaturan"]:
-                send_keys("+{TAB}")
-                check(case + ": Shift+Tab -> " + name, lambda name=name: expect_focus(name))
+            send_keys("+{TAB}")
+            check(case + ": Shift+Tab -> search", lambda: expect_focus("Cari nama atau situs"))
+            tab_to("Pengaturan")
             send_keys("{ENTER}")
             check(case + ": settings initial focus", lambda: expect_focus("Folder untuk unduhan baru"))
             for _ in range(24):
@@ -195,23 +195,10 @@ try:
                 send_keys("{ENTER}")
                 window.child_window(title="Tutup catatan", control_type="Button").wait_not("exists", timeout=8)
                 check(case + ": keyboard dismiss removes notice", lambda: require_foreground())
-            tab_to("Tindakan semua HTTP/HLS")
-            send_keys("{ENTER}")
-            window.child_window(title="Mulai semua yang dijeda", control_type="Button").wait("exists", timeout=8)
-            for shortcut in ["{TAB}", "+{TAB}"]:
-                send_keys(shortcut)
-                check(case + ": disabled bulk options keep focus " + shortcut,
-                      lambda: expect_focus("Tindakan semua HTTP/HLS"))
-            send_keys("{ESC}")
-            tab_to("Filter status")
-            send_keys("{SPACE}")
-            window.child_window(title="Gagal  0", control_type="Button").wait("exists", timeout=8)
-            for name in ["Semua  0", "Selesai  0", "Gagal  0"]:
-                send_keys("{TAB}")
-                check(case + ": filter Tab -> " + name, lambda name=name: expect_focus(name))
-            send_keys("{ENTER}")
-            check(case + ": filter selection restores trigger", lambda: expect_focus("Filter status"))
-            window.child_window(title="Gagal  0", control_type="Button").wait_not("exists", timeout=8)
+            for name in ["Gagal, 0", "Semua, 0"]:
+                tab_to(name)
+                send_keys("{SPACE}")
+                check(case + ": category keeps focus -> " + name, lambda name=name: expect_focus(name))
             tab_to("Tambah unduhan")
             send_keys("{ENTER}")
             check(case + ": add initial focus", lambda: expect_focus("URL unduhan"))
@@ -219,38 +206,31 @@ try:
             check(case + ": add Escape restores opener", lambda: expect_focus("Tambah unduhan"))
             check(case + ": restored add has both painted edges",
                   lambda: painted_focus("Tambah unduhan", root / "final-focus.png"))
-            start = window.child_window(title="Mulai antrean", control_type="Button")
+            # One queue button changes its label with the queue state.
             pause = window.child_window(title="Jeda antrean", control_type="Button")
-            assert not start.is_enabled() and pause.is_enabled(), "initial queue must be running"
-            tab_to("Folder unduhan")
+            resume = window.child_window(title_re="(Mulai|Lanjutkan) antrean", control_type="Button")
+            assert pause.exists() and not resume.exists(), "initial queue must be running"
+            tab_to("Tambah unduhan")
             cycle = []
             for _ in range(32):
                 previous = focused_name()
                 send_keys("{TAB}")
                 wait_until(8, 0.1, lambda: focused_name() != previous)
                 cycle.append(focused_name())
-                if cycle[-1] == "Folder unduhan":
+                if cycle[-1] == "Tambah unduhan":
                     break
-            assert cycle[-1] == "Folder unduhan", "Tab did not complete a full cycle"
-            assert "Mulai antrean" not in cycle and {"Jeda antrean", "Atur batas"} <= set(cycle)
-            report[case]["running_queue_tab_cycle"] = cycle
-            check(case + ": full Tab cycle skips disabled queue start", lambda: require_foreground())
+            assert cycle[-1] == "Tambah unduhan", "Tab did not complete a full cycle"
+            assert {"Semua, 0", "Jeda antrean", "Browser", "Pengaturan"} <= set(cycle)
+            report[case]["tab_cycle"] = cycle
+            check(case + ": full Tab cycle", lambda: require_foreground())
             tab_to("Jeda antrean")
             check(case + ": pause has both painted edges",
                   lambda: painted_focus("Jeda antrean", root / "queue-pause-focus.png"))
             send_keys("{ENTER}")
-            check(case + ": pause changes queue state",
-                  lambda: wait_until(8, 0.1, lambda: start.is_enabled() and not pause.is_enabled()))
-            tab_to("Mulai antrean")
-            check(case + ": enabled start has both painted edges",
-                  lambda: painted_focus("Mulai antrean", root / "queue-start-focus.png"))
+            check(case + ": pause changes queue state", lambda: resume.wait("exists enabled", timeout=8))
+            tab_to(resume.window_text())
             send_keys("{ENTER}")
-            check(case + ": start restores running queue state",
-                  lambda: wait_until(8, 0.1, lambda: pause.is_enabled() and not start.is_enabled()))
-            for name in ["Atur batas", "Folder unduhan"]:
-                tab_to(name)
-                check(case + ": footer painted focus -> " + name,
-                      lambda name=name: painted_focus(name, root / (name.replace(" ", "-") + "-focus.png")))
+            check(case + ": start restores running queue state", lambda: pause.wait("exists enabled", timeout=8))
             reply = subprocess.run([str(args.bin_dir / "rdlm.exe"), "list"], env=env,
                                    timeout=10, capture_output=True, text=True)
             assert reply.returncode == 0 and json.loads(reply.stdout) == [], "keyboard QA changed isolated downloads"

@@ -24,13 +24,16 @@
     const style = document.createElement('style');
     style.textContent = `
       :host { position:absolute; top:12px; right:12px; z-index:65; color-scheme:light dark;
-        font:14px/1.4 system-ui; color:CanvasText; text-align:right; max-width:95% }
-      button { font:inherit; color:inherit; background:Canvas; border:0; border-radius:7px;
+        font:14px/1.4 'Segoe UI',system-ui,sans-serif; color:light-dark(#231a13,#f3ece6); text-align:right; max-width:95% }
+      button { font:inherit; color:inherit; background:light-dark(#fff,#1e1a17); border:0; border-radius:8px;
         padding:7px 10px; min-height:36px; cursor:pointer }
-      button:hover,button:focus-visible { outline:2px solid #c56827; outline-offset:-2px }
+      button:hover { background:light-dark(#efe9e4,#2e2722) }
+      button:focus-visible { outline:2px solid light-dark(#d05806,#fcb07e); outline-offset:-2px }
       header { display:flex; justify-content:flex-end; gap:3px }
-      header button { background:#fcb07e; color:#301b08; font-weight:600 }
-      section { margin-top:5px; padding:8px; border-radius:10px; background:Canvas;
+      header button { background:#fcb07e; color:#2f1c07; font-weight:600 }
+      header button:hover { background:#ffc59e }
+      header button:focus-visible { outline-color:#2f1c07 }
+      section { margin-top:5px; padding:8px; border-radius:10px; background:light-dark(#fff,#1e1a17);
         box-shadow:0 3px 15px #0005; text-align:left; max-height:min(310px,45vh); overflow:auto; overscroll-behavior:contain }
       section button { display:block; width:100%; text-align:left }
       strong { display:block; padding:5px 10px }

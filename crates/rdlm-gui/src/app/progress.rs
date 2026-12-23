@@ -121,7 +121,7 @@ impl ProgressWindow {
         });
         ui.add_space(12.0);
         let bar = egui::ProgressBar::new(row.percent().unwrap_or(0.0) as f32 / 100.0);
-        ui.add(bar.desired_height(12.0));
+        ui.add(bar.desired_height(12.0).fill(theme::Palette::of(ui).progress));
         ui.add_space(6.0);
         ui.label(format!("{} / {}", fmt_bytes(row.downloaded), row.total.map(fmt_bytes).unwrap_or_else(|| "ukuran belum diketahui".into())));
         ui.add_space(12.0);

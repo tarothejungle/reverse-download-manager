@@ -45,14 +45,14 @@ impl PolicyDraft {
 
     fn show(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, id: Option<u64>, editable: bool, consent: bool) {
         let owner = id.map_or_else(|| "torrent baru".into(), |id| format!("torrent {id}"));
-        let response = ui.add_enabled(editable && (consent || self.seed),
+        let response = crate::theme::checkbox(ui, editable && (consent || self.seed),
             egui::Checkbox::new(&mut self.seed, format!("Lanjutkan seeding setelah selesai ({owner})")));
         crate::theme::track(ctx, ("torrent-seed", id), &response);
         ui.label("Seeding opt-in berjalan sampai Pause. Mengaktifkannya tidak membuka koneksi.");
         for (kind, title, value) in [("download", "unduh", &mut self.download), ("upload", "unggah", &mut self.upload)] {
             let label = ui.label(format!("Batas {title} {owner} (KiB/s)"));
             let response = ui.add_enabled(editable,
-                egui::TextEdit::singleline(value).desired_width(ui.available_width())
+                crate::theme::field(value).desired_width(ui.available_width())
                     .min_size(egui::vec2(0.0, 44.0)).char_limit(10)).labelled_by(label.id);
             crate::theme::track(ctx, ("torrent-limit", id, kind), &response);
         }
@@ -468,7 +468,7 @@ impl TorrentView {
                     }
                     ui.label(rdlm_torrent::PRIVACY_NOTICE);
                     ui.label("Belum siap distribusi. Tracker dihubungi setelah Mulai / lanjutkan; startup tidak membuka sesi.");
-                    let response = ui.checkbox(&mut self.consent, "Saya setuju pengambilan metadata dan koneksi BitTorrent");
+                    let response = crate::theme::checkbox(ui, true, egui::Checkbox::new(&mut self.consent, "Saya setuju pengambilan metadata dan koneksi BitTorrent"));
                     crate::theme::track(ctx, "torrent-consent", &response);
                     if self.focus_consent && response.enabled() {
                         response.request_focus();
@@ -496,12 +496,15 @@ impl TorrentView {
                     }
                     let label = ui.label("Sumber: path .torrent lokal, URL HTTPS, atau magnet");
                     let response = ui.add_enabled(!self.busy,
-                        egui::TextEdit::singleline(&mut self.source).id_source("torrent-source-input")
+                        crate::theme::field(&mut self.source).id_source("torrent-source-input")
                             .char_limit(MAX_SOURCE_BYTES).min_size(egui::vec2(0.0, 44.0))).labelled_by(label.id);
                     crate::theme::track(ctx, "torrent-source", &response);
                     if self.focus_source && response.enabled() {
                         response.request_focus();
-                        response.scroll_to_me_animation(None, egui::style::ScrollAnimation::none());
+                        // A text field reports its inner rect; reveal the frame too.
+                        let mut frame = response.clone();
+                        frame.rect = frame.rect.expand(12.0);
+                        frame.scroll_to_me_animation(None, egui::style::ScrollAnimation::none());
                         self.focus_source = false;
                     }
                     if response.changed() { self.files.clear(); self.selected.clear(); self.metadata_current = false; self.consent = false; }
@@ -534,7 +537,7 @@ impl TorrentView {
                         for (folder, indices) in groups {
                             let count = indices.iter().filter(|&&index| self.selected[index]).count();
                             let mut all = count == indices.len();
-                            let response = ui.add_enabled(!self.busy,
+                            let response = crate::theme::checkbox(ui, !self.busy,
                                 egui::Checkbox::new(&mut all, format!("Folder {folder} ({count}/{} file)", indices.len()))
                                     .indeterminate(count > 0 && count < indices.len()));
                             crate::theme::track(ctx, ("torrent-folder-group", folder.as_str()), &response);
@@ -545,12 +548,12 @@ impl TorrentView {
                         // egui 0.29 nested scroll areas consume focus targets belonging to the window.
                         ui.push_id("torrent-files", |ui| {
                             for (index, file) in self.files.iter().enumerate() {
-                                let response = ui.add_enabled(!self.busy, egui::Checkbox::new(&mut self.selected[index], format!("{} ({})", file.name, super::fmt_bytes(file.size))));
+                                let response = crate::theme::checkbox(ui, !self.busy, egui::Checkbox::new(&mut self.selected[index], format!("{} ({})", file.name, super::fmt_bytes(file.size))));
                                 crate::theme::track(ctx, ("torrent-file", index), &response);
                             }
                         });
                         let label = ui.label("Folder tujuan absolut, harus sudah tersedia dan kosong");
-                        let response = ui.add(egui::TextEdit::singleline(&mut self.folder).id_source("torrent-folder-input")
+                        let response = ui.add(crate::theme::field(&mut self.folder).id_source("torrent-folder-input")
                             .min_size(egui::vec2(0.0, 44.0))).labelled_by(label.id);
                         crate::theme::track(ctx, "torrent-folder", &response);
                         if crate::theme::button(ui, "torrent-pick-folder", "Pilih folder tujuan", !self.busy, crate::theme::Action::Normal).clicked() {
@@ -580,7 +583,7 @@ impl TorrentView {
                     if let Some(error) = &self.error { ui.label(format!("Gagal: {error}")); }
                     ui.separator();
                     let label = ui.label("Peer tambahan saat resume (opsional, IP:port, pisahkan koma)");
-                    let response = ui.add(egui::TextEdit::singleline(&mut self.peers)
+                    let response = ui.add(crate::theme::field(&mut self.peers)
                         .min_size(egui::vec2(0.0, 44.0))).labelled_by(label.id);
                     crate::theme::track(ctx, "torrent-peers", &response);
                     if self.rows.is_empty() { ui.label("Belum ada torrent. Periksa metadata untuk menambah torrent."); }

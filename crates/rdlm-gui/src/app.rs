@@ -22,7 +22,14 @@ use crate::theme::{self, Action, Palette};
 use rdlm_core::{DownloadStatus, QueueSnapshot};
 use rdlm_server::config::IntegrationSettings;
 
-const FILTERS: [(usize, &str); 3] = [(0, "Semua"), (3, "Selesai"), (4, "Gagal")];
+const FILTERS: [(usize, &str); 6] = [
+    (0, "Semua"),
+    (1, "Aktif"),
+    (2, "Dijeda"),
+    (3, "Selesai"),
+    (4, "Gagal"),
+    (5, "Torrent"),
+];
 const SORTS: [&str; 4] = ["Terbaru", "Terlama", "Nama A-Z", "Ukuran terbesar"];
 
 fn download_urls(text: &str) -> Result<Vec<String>, &'static str> {
@@ -95,7 +102,6 @@ pub struct App {
     dark: bool,
     system_theme: bool,
     brand_texture: Option<egui::TextureHandle>,
-    icons: Option<icons::Icons>,
     browser_page: bool,
     browser: BrowserIntegration,
     sort: usize,
@@ -314,7 +320,6 @@ impl App {
             search: String::new(),
             filter: 0,
             brand_texture: None,
-            icons: None,
             browser_page: false,
             browser: BrowserIntegration::default(),
             sort: 0,
@@ -551,21 +556,16 @@ impl App {
             });
         }
         theme::focus_group(ctx, 0);
-        self.header(ctx);
+        self.navigation(ctx);
         theme::focus_group(ctx, 3);
-        self.footer(ctx);
+        self.notice_ui(ctx);
         theme::focus_group(ctx, 1);
         let blocked = self.dialog().is_some();
-        let margin = if ctx.screen_rect().width() < 700.0 {
-            12.0
-        } else {
-            24.0
-        };
         egui::CentralPanel::default()
             .frame(
                 egui::Frame::none()
-                    .fill(Palette::new(self.dark).canvas)
-                    .inner_margin(margin),
+                    .fill(Palette::new(self.dark).surface)
+                    .inner_margin(12.0),
             )
             .show(ctx, |ui| {
                 if blocked {
@@ -730,11 +730,11 @@ impl App {
 
 fn status_matches(row: &Row, filter: usize) -> bool {
     match filter {
-        1 => row.status == DownloadStatus::Downloading,
+        1 => pausable(row),
         2 => row.status == DownloadStatus::Paused,
         3 => row.status == DownloadStatus::Completed,
         4 => row.status == DownloadStatus::Error,
-        5 => row.status == DownloadStatus::Queued,
+        5 => false,
         _ => true,
     }
 }
@@ -754,6 +754,33 @@ fn pausable(row: &Row) -> bool {
         row.status,
         DownloadStatus::Downloading | DownloadStatus::Queued
     )
+}
+
+/// Host shown under a file name; the full address stays in the detail view.
+fn source_host(url: &str) -> String {
+    url::Url::parse(url)
+        .ok()
+        .and_then(|url| url.host_str().map(str::to_owned))
+        .unwrap_or_else(|| "sumber tidak dikenal".into())
+}
+
+fn fmt_finished<Tz: chrono::TimeZone>(
+    at: chrono::DateTime<Tz>,
+    now: chrono::DateTime<Tz>,
+) -> String {
+    use chrono::{Datelike, Timelike};
+    const MONTHS: [&str; 12] = [
+        "Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des",
+    ];
+    let clock = format!("{:02}.{:02}", at.hour(), at.minute());
+    let (day, today) = (at.date_naive(), now.date_naive());
+    if day == today {
+        format!("Hari ini {clock}")
+    } else if Some(day) == today.pred_opt() {
+        format!("Kemarin {clock}")
+    } else {
+        format!("{} {} {}, {clock}", day.day(), MONTHS[day.month0() as usize], day.year())
+    }
 }
 
 fn redact_urls(text: &str) -> String {

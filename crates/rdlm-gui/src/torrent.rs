@@ -71,7 +71,8 @@ impl Status {
             2 => matches!(self, Self::Saved | Self::Paused | Self::OfflineIncomplete),
             3 => matches!(self, Self::Completed | Self::Seeding),
             4 => self == Self::Error,
-            5 => false,
+            // The Torrent category lists every torrent, whatever its state.
+            5 => true,
             _ => true,
         }
     }
@@ -80,6 +81,7 @@ impl Status {
 pub struct Row {
     pub uploaded: u64,
     pub download_speed: String,
+    pub download_bps: f64,
     pub upload_speed: String,
     pub id: u64,
     pub name: String,
@@ -431,6 +433,10 @@ fn rows(jobs: &[Job]) -> Vec<Row> {
                     .as_ref()
                     .and_then(|stats| stats.live.as_ref())
                     .map_or_else(|| "0 B/s".into(), |live| live.download_speed.to_string()),
+                download_bps: stats
+                    .as_ref()
+                    .and_then(|stats| stats.live.as_ref())
+                    .map_or(0.0, |live| live.download_speed.mbps * 1024.0 * 1024.0),
                 upload_speed: stats
                     .as_ref()
                     .and_then(|stats| stats.live.as_ref())
@@ -735,13 +741,16 @@ mod tests {
     use super::*;
 
     fn fixture() -> PathBuf {
+        // The clock alone can repeat across parallel tests.
+        static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
         let path = std::env::temp_dir().join(format!(
-            "rdlm-torrent-worker-{}-{}",
+            "rdlm-torrent-worker-{}-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .unwrap()
-                .as_nanos()
+                .as_nanos(),
+            NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
         ));
         std::fs::create_dir(&path).unwrap();
         path

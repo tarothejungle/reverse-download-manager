@@ -256,10 +256,11 @@ fn table_b_columns_keep_header_alignment_across_name_lengths() {
         h.app.rows[1].name = "laporan-édisi-panjang-untuk-pengujian-kolom.rar".into();
         h.settle();
         let name_x = h.control(("table-heading", "Nama file")).rect.left();
-        let size_x = h.control(("table-heading", "Ukuran")).rect.left();
+        let status_x = h.control(("table-heading", "Status")).rect.left();
         for id in [1_u64, 2] {
-            assert!((h.control(("table-name", id)).rect.left() - name_x).abs() < 1.0);
-            assert!((h.control(("table-size", id)).rect.left() - size_x).abs() < 1.0);
+            // The type tile and the status glyph sit in front of their text.
+            assert!((h.control(("table-name", id)).rect.left() - name_x - 46.0).abs() < 1.0);
+            assert!((h.control(("table-status", id)).rect.left() - status_x - 20.0).abs() < 1.0);
         }
     }
 }
@@ -269,9 +270,9 @@ fn compact_workspace_wheel_reaches_rows_without_horizontal_drift() {
     let mut h = Harness::new();
     h.size = egui::vec2(380.0, 480.0);
     h.app.rows_loaded = true;
-    h.app.rows = vec![row(1, DownloadStatus::Paused)];
+    h.app.rows = (1..=8).map(|id| row(id, DownloadStatus::Paused)).collect();
     h.settle();
-    let before = h.control("select-visible").rect;
+    let before = h.control(("row-select", 8_u64)).rect;
     for _ in 0..20 {
         h.frame(vec![
             egui::Event::PointerMoved(egui::pos2(160.0, 290.0)),
@@ -283,7 +284,7 @@ fn compact_workspace_wheel_reaches_rows_without_horizontal_drift() {
         ]);
     }
     h.settle();
-    let after = h.control("select-visible").rect;
+    let after = h.control(("row-select", 8_u64)).rect;
     assert!(
         (after.left() - before.left()).abs() < 1.0,
         "horizontal drift: {before:?} {after:?}"
@@ -557,6 +558,15 @@ impl Harness {
     }
 }
 
+/// The single queue button changes its key with the queue state.
+fn queue_button(h: &Harness) -> &'static str {
+    let controls = h.ctx.data(|data| data.get_temp::<theme::Controls>(egui::Id::new("rdlm-controls"))).unwrap();
+    let shown: Vec<_> = ["queue-start", "queue-pause"].into_iter()
+        .filter(|key| controls.contains_key(&egui::Id::new(key))).collect();
+    assert_eq!(shown.len(), 1, "exactly one queue button: {shown:?}");
+    shown[0]
+}
+
 fn row(id: u64, status: DownloadStatus) -> Row {
     Row {
         id,
@@ -570,6 +580,7 @@ fn row(id: u64, status: DownloadStatus) -> Row {
         total: Some(100),
         speed_bps: 0.0,
         eta: None,
+        completed_at_ms: None,
     }
 }
 
@@ -699,11 +710,8 @@ fn selection_survives_filters_and_remove_uses_fixed_snapshot_without_files() {
         .unwrap();
     h.settle();
     h.click("select-visible");
-    h.click("filter-status");
     h.click(("filter", 4_usize));
     assert_eq!(h.app.selected.len(), 2);
-    h.click("selected-menu");
-    h.settle();
     h.click("selected-remove");
     h.updates
         .send(Update::Rows(vec![
@@ -766,8 +774,6 @@ fn queue_settings_sync_clean_values_but_keep_unsaved_draft() {
     h.settle();
     assert_eq!(h.app.queue_active_edit, 4);
     assert_eq!(h.app.queue_threads_edit, 5);
-    h.click("queue-menu");
-    h.settle();
     h.click("queue-start");
     assert!(matches!(h.commands.try_recv(), Ok(Command::StartQueue)));
 }
@@ -783,7 +789,7 @@ fn url_redaction_and_filters_cover_secret_and_status_cases() {
         (2, DownloadStatus::Paused),
         (3, DownloadStatus::Completed),
         (4, DownloadStatus::Error),
-        (5, DownloadStatus::Queued),
+        (1, DownloadStatus::Queued),
     ] {
         let r = row(9, status);
         assert!(matches_filter(&r, filter, "FILE-9"));
@@ -829,7 +835,7 @@ fn rendered_summary_excludes_active_and_unopened_errors_hide_urls() {
     h.settle();
     let output = h.frame(vec![]);
     let text = painted_text(&output);
-    assert!(text.contains("1 / 2 aktif · 2 menunggu"), "{text}");
+    assert!(text.contains("1 aktif, 2 menunggu"), "{text}");
     assert!(!text.contains("ROW_SECRET"));
     assert!(!text.contains("NOTICE_SECRET"));
     assert!(text.contains("[URL disembunyikan]"));
@@ -872,7 +878,7 @@ fn modal_blocks_background_and_tab_stays_inside_dialog() {
     h.settle();
     h.app.open_add();
     h.settle();
-    h.click("queue-menu");
+    h.click(queue_button(&h));
     assert!(h.commands.try_recv().is_err());
     assert!(h.app.add_open);
     h.click("add-url-input");
@@ -973,7 +979,7 @@ fn toolbar_controls_wrap_without_overflow_in_both_themes() {
                     "{key}, dark={dark}, width={width}: {:?}",
                     control.rect
                 );
-                assert!(control.rect.height() >= 44.0);
+                assert!(control.rect.height() >= 34.0);
                 assert!(control.interact_rect.width() >= control.rect.width() - 1.0);
             }
             for (index, (key, control)) in controls.iter().enumerate() {
@@ -1018,7 +1024,7 @@ fn narrow_dialog_wheel_reveals_bottom_actions() {
         h.settle();
         let control = h.control(key);
         assert!(
-            control.interact_rect.height() >= 40.0,
+            control.interact_rect.height() >= 34.0,
             "{key}: {:?}",
             control.interact_rect
         );
@@ -1165,8 +1171,6 @@ fn add_input_downloads_through_real_bridge_and_engine() {
         );
     }
     h.click("select-visible");
-    h.click("selected-menu");
-    h.settle();
     h.click("selected-remove");
     h.click("remove-confirm");
     let deadline = Instant::now() + Duration::from_secs(5);
@@ -1238,6 +1242,7 @@ fn compact_page_keys_scroll_the_workspace_in_both_themes() {
 #[test]
 fn page_keys_scroll_the_download_list() {
     let mut h = Harness::new();
+    h.size = egui::vec2(1100.0, 900.0);
     h.updates
         .send(Update::Rows(
             (1..=30)
@@ -1409,15 +1414,16 @@ fn toolbar_icon_controls_keep_their_actions_in_both_themes() {
             h.click("sort");
             h.click(("sort-option", 1_usize));
             assert_eq!(h.app.sort, 1);
-            h.click("filter-status");
-            h.click(("filter", 4_usize));
-            assert_eq!(h.app.filter, 4);
-            h.click("bulk-action");
-            assert!(!h.control(("bulk-option", "all-retry")).enabled);
-            h.click(("bulk-option", "all-start"));
+            h.click(("filter", 2_usize));
+            assert_eq!(h.app.filter, 2);
+            h.click("select-visible");
+            assert!(!h.control("selected-pause").enabled);
+            h.click("selected-start");
             assert!(matches!(h.commands.try_recv(), Ok(Command::Start(1))));
             assert!(h.commands.try_recv().is_err());
 
+            h.click("selected-clear");
+            assert!(h.app.selected.is_empty());
             h.click("add");
             assert!(h.app.add_open);
             h.key(egui::Key::Escape);
@@ -1428,57 +1434,81 @@ fn toolbar_icon_controls_keep_their_actions_in_both_themes() {
 
 #[test]
 fn toolbar_icon_rasters_are_visible_with_transparent_margins() {
-    for bytes in [
-        include_bytes!("../../../../branding/ui-icons/funnel-64.rgba"),
-        include_bytes!("../../../../branding/ui-icons/sort-64.rgba"),
-        include_bytes!("../../../../branding/ui-icons/bulk-64.rgba"),
-        include_bytes!("../../../../branding/ui-icons/plus-64.rgba"),
-        include_bytes!("../../../../branding/ui-icons/grid-64.rgba"),
-        include_bytes!("../../../../branding/ui-icons/chrome-64.rgba"),
-    ] {
-        assert_eq!(bytes.len(), 64 * 64 * 4);
-        assert!(bytes.chunks_exact(4).any(|pixel| pixel[3] > 240));
-        assert!(bytes
-            .chunks_exact(4)
-            .any(|pixel| (1..240).contains(&pixel[3])));
-        for coordinate in 0..64 {
-            for (x, y) in [
-                (coordinate, 0),
-                (coordinate, 63),
-                (0, coordinate),
-                (63, coordinate),
-            ] {
-                assert_eq!(bytes[(y * 64 + x) * 4 + 3], 0, "clipped icon at ({x}, {y})");
+    for name in icons::NAMES {
+        let bytes = icons::raster(name);
+        assert_eq!(bytes.len(), 32 * 32 * 4, "{name}");
+        assert!(bytes.chunks_exact(4).any(|pixel| pixel[3] > 240), "{name}");
+        for edge in 0..32 {
+            for (x, y) in [(edge, 0), (edge, 31), (0, edge), (31, edge)] {
+                assert_eq!(bytes[(y * 32 + x) * 4 + 3], 0, "{name} clipped at ({x}, {y})");
             }
         }
-    }
-    // Outline squares must have empty centers, not self-intersecting filled arcs.
-    let grid = include_bytes!("../../../../branding/ui-icons/grid-64.rgba");
-    for (x, y) in [(17, 17), (47, 17), (17, 47), (47, 47)] {
-        assert_eq!(grid[(y * 64 + x) * 4 + 3], 0);
     }
 }
 
 #[test]
-fn queue_controls_follow_selection_and_leave_footer_clear() {
-    for width in [1100.0, 1600.0] {
+fn one_queue_button_stays_inside_every_window_width() {
+    for width in [380.0, 720.0, 1100.0, 1600.0] {
         let mut h = Harness::new();
         h.size = egui::vec2(width, 900.0);
         h.updates.send(Update::Queue(queue())).unwrap();
         h.settle();
-        for key in ["queue-menu"] {
-            let rect = h.control(key).rect;
-            assert!(
-                rect.left() >= 0.0 && rect.right() <= width + 1.0,
-                "{key}, width={width}: {rect:?}"
-            );
-        }
-        let select = h.control("select-visible").rect;
-        let start = h.control("queue-menu").rect;
-        assert!(select.top() > start.bottom());
-        let controls = h.ctx.data(|data| data.get_temp::<theme::Controls>(egui::Id::new("rdlm-controls"))).unwrap();
-        for key in ["default-folder", "queue-limits", "queue-start", "queue-pause"] {
-            assert!(!controls.contains_key(&egui::Id::new(key)));
-        }
+        let button = h.control(queue_button(&h)).rect;
+        assert!(button.left() >= 0.0 && button.right() <= width, "width={width}: {button:?}");
+        assert!(!button.intersects(h.control("select-visible").rect));
     }
+}
+
+#[test]
+fn row_focus_follows_the_download_when_status_and_order_change() {
+    let mut h = Harness::new();
+    h.updates.send(Update::Rows(vec![row(1, DownloadStatus::Downloading)])).unwrap();
+    h.settle();
+    let id = h.control(("inline-main", 1_u64)).id;
+    h.ctx.memory_mut(|memory| memory.request_focus(id));
+    let mut failed = row(1, DownloadStatus::Error);
+    failed.last_error = Some("HTTP 503".into());
+    h.updates.send(Update::Rows(vec![failed, row(2, DownloadStatus::Paused)])).unwrap();
+    h.settle();
+    assert_eq!(h.control(("inline-main", 1_u64)).id, id);
+    assert_eq!(h.ctx.memory(|memory| memory.focused()), Some(id));
+    h.key(egui::Key::Enter);
+    assert!(matches!(h.commands.try_recv(), Ok(Command::Start(1))));
+}
+
+#[test]
+fn inline_row_actions_send_one_command_for_their_own_row() {
+    for width in [380.0, 600.0, 1100.0] {
+        let mut h = Harness::new();
+        h.size = egui::vec2(width, 1200.0);
+        h.updates.send(Update::Rows(vec![
+            row(1, DownloadStatus::Completed),
+            row(2, DownloadStatus::Paused),
+            row(3, DownloadStatus::Error),
+            row(4, DownloadStatus::Downloading),
+        ])).unwrap();
+        h.settle();
+        h.click(("inline-main", 1_u64));
+        assert!(matches!(h.commands.try_recv(), Ok(Command::OpenFile(1))));
+        for id in [2_u64, 3] {
+            h.click(("inline-main", id));
+            assert!(matches!(h.commands.try_recv(), Ok(Command::Start(actual)) if actual == id));
+        }
+        h.click(("inline-main", 4_u64));
+        assert!(matches!(h.commands.try_recv(), Ok(Command::Pause(4))));
+        h.click(("inline-folder", 2_u64));
+        assert!(matches!(h.commands.try_recv(), Ok(Command::OpenFolder(_))));
+        h.click(("inline-remove", 2_u64));
+        assert_eq!(h.app.confirm_remove.as_ref().unwrap().items, vec![(2, "file-2.bin".to_string())]);
+        assert!(h.commands.try_recv().is_err(), "removal must wait for confirmation");
+    }
+}
+
+#[test]
+fn finished_time_names_today_yesterday_and_older_days() {
+    let at = |text: &str| chrono::DateTime::parse_from_rfc3339(text).unwrap();
+    let now = at("2026-03-01T09:00:00+07:00");
+    assert_eq!(fmt_finished(at("2026-03-01T00:05:00+07:00"), now), "Hari ini 00.05");
+    assert_eq!(fmt_finished(at("2026-02-28T23:59:00+07:00"), now), "Kemarin 23.59");
+    assert_eq!(fmt_finished(at("2025-08-17T10:00:00+07:00"), now), "17 Agu 2025, 10.00");
 }

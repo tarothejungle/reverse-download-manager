@@ -1,4 +1,4 @@
-#define AppVersion "0.2.55"
+#define AppVersion "0.2.56"
 [Setup]
 AppId={{DA96B992-1692-40AE-A989-90C8480E5807}
 AppName=RDM - Reverse Download Manager
@@ -17,7 +17,7 @@ OutputBaseFilename=RDM-Setup-{#AppVersion}
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
-WizardBackColor=#f8efe6
+WizardBackColor=#f7f5f3
 WizardSmallImageFile=..\branding\rdlm-icon.png
 UninstallDisplayIcon={app}\rdlm-gui.exe
 Uninstallable=yes

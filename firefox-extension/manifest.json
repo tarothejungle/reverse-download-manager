@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "content_scripts": [{ "matches": ["https://www.youtube.com/*"], "js": ["youtube.js"] }],
   "name": "RDM - Reverse Download Manager",
-  "version": "0.2.55",
+  "version": "0.2.56",
   "description": "Kirim tautan atau pilih kualitas video di RDM melalui menu klik kanan.",
   "browser_specific_settings": {
     "gecko": {

@@ -137,8 +137,9 @@ impl App {
                 .add_sized(
                     [ui.available_width(), 112.0],
                     egui::TextEdit::multiline(&mut self.add_url)
+                        .margin(egui::Margin::symmetric(12.0, 9.0))
                         .id_source("add-url-input")
-                        .hint_text("Tempel URL file atau playlist .m3u8")
+                        .hint_text(RichText::new("Tempel URL file atau playlist .m3u8").color(Palette::of(ui).muted))
                         .lock_focus(false),
                 )
                 .labelled_by(label.id);
@@ -163,9 +164,9 @@ impl App {
                 .add_enabled_ui(count <= 1, |ui| {
                     ui.add_sized(
                         [ui.available_width(), 44.0],
-                        egui::TextEdit::singleline(&mut self.add_name)
+                        theme::field(&mut self.add_name)
                             .id_source("add-name-input")
-                            .hint_text("Kosongkan untuk memakai nama dari URL"),
+                            .hint_text(RichText::new("Kosongkan untuk memakai nama dari URL").color(Palette::of(ui).muted)),
                     )
                 })
                 .inner
@@ -182,7 +183,7 @@ impl App {
             let response = ui
                 .add_sized(
                     [ui.available_width(), 44.0],
-                    egui::TextEdit::singleline(&mut self.add_folder).id_source("add-folder-input"),
+                    theme::field(&mut self.add_folder).id_source("add-folder-input"),
                 )
                 .labelled_by(label.id);
             theme::track(ui.ctx(), "add-folder-input", &response);
@@ -201,12 +202,12 @@ impl App {
                 self.add_folder = self.bridge.default_folder.display().to_string();
                 self.add_error = None;
             }
-            let response = ui.checkbox(
+            let response = theme::checkbox(ui, true, egui::Checkbox::new(
                 &mut self.add_start_now,
                 "Masukkan ke antrean setelah ditambah",
-            );
+            ));
             theme::track(ui.ctx(), "add-start", &response);
-            theme::hint(ui, "Batas aktif menentukan kapan unduhan mulai. Jika antrean dijeda, klik Mulai antrean pada halaman Unduhan.");
+            theme::hint(ui, "Batas aktif menentukan kapan unduhan mulai. Jika antrean dijeda, lanjutkan dulu antreannya.");
             theme::hint(ui, "HLS hanya mendukung media playlist .ts tanpa enkripsi. Sesi browser HTTPS dikirim lewat ekstensi dengan izin host tujuan dan tidak disimpan di disk.");
             if let Some(error) = &self.add_error {
                 error_text(ui, error);
@@ -241,9 +242,9 @@ impl App {
         let label = ui.label("URL halaman video");
         let response = ui.add_sized(
             [ui.available_width(), 44.0],
-            egui::TextEdit::singleline(&mut self.video_url)
+            theme::field(&mut self.video_url)
                 .id_source("video-url-input")
-                .hint_text("https://"),
+                .hint_text(RichText::new("https://").color(Palette::of(ui).muted)),
         ).labelled_by(label.id);
         theme::track(ui.ctx(), "video-url-input", &response);
         if response.changed() {
@@ -309,12 +310,12 @@ impl App {
                     };
                     if let (Some(id), Some(ext)) = (selected, ext) {
                         let label = ui.label(format!("Nama tanpa ekstensi (.{ext})"));
-                        let name = ui.add(egui::TextEdit::singleline(&mut self.video.filename).hint_text("video")).labelled_by(label.id);
+                        let name = ui.add(theme::field(&mut self.video.filename).hint_text(RichText::new("video").color(Palette::of(ui).muted))).labelled_by(label.id);
                         theme::track(ui.ctx(), "video-name", &name);
                         let label = ui.label("Folder tujuan");
-                        let folder = ui.text_edit_singleline(&mut self.add_folder).labelled_by(label.id);
+                        let folder = ui.add(theme::field(&mut self.add_folder)).labelled_by(label.id);
                         theme::track(ui.ctx(), "video-folder", &folder);
-                        let start = ui.checkbox(&mut self.add_start_now, "Masukkan ke antrean setelah ditambah");
+                        let start = theme::checkbox(ui, true, egui::Checkbox::new(&mut self.add_start_now, "Masukkan ke antrean setelah ditambah"));
                         theme::track(ui.ctx(), "video-start", &start);
                         theme::hint(ui, "Nama sama diberi nomor. Setelah dijeda, unduhan dimulai ulang dari awal.");
                         let action = if self.add_start_now { "Tambahkan ke antrean" } else { "Simpan dijeda" };
@@ -352,7 +353,7 @@ impl App {
             let response = ui
                 .add_sized(
                     [ui.available_width(), 44.0],
-                    egui::TextEdit::singleline(&mut self.settings_edit.download_dir)
+                    theme::field(&mut self.settings_edit.download_dir)
                         .id_source("settings-folder-input"),
                 )
                 .labelled_by(label.id);
@@ -388,10 +389,10 @@ impl App {
                 self.queue_limits_open = true;
             }
             ui.label(theme::title("API integrasi", 17.0));
-            let response = ui.checkbox(
+            let response = theme::checkbox(ui, true, egui::Checkbox::new(
                 &mut self.settings_edit.api_enabled,
                 "Aktifkan API di loopback perangkat ini",
-            );
+            ));
             theme::track(ui.ctx(), "settings-api", &response);
             let label = ui.label("Port pilihan (0 untuk dipilih sistem)");
             let response = ui
@@ -400,22 +401,22 @@ impl App {
             theme::track(ui.ctx(), "settings-port", &response);
             theme::hint(ui, "RDM memakai 15152. Port 15151 dicadangkan untuk aplikasi lain. Jika port pilihan sibuk, sistem memilih port lain.");
             theme::hint(ui, self.integration_display());
-            let response = ui.checkbox(
+            let response = theme::checkbox(ui, true, egui::Checkbox::new(
                 &mut self.settings_edit.api_auth_enabled,
                 "Wajibkan kunci API untuk integrasi HTTP",
-            );
+            ));
             theme::track(ui.ctx(), "settings-auth", &response);
             let label = ui.label("Kunci API RDM");
             let response = ui
                 .add_sized(
                     [ui.available_width(), 44.0],
-                    egui::TextEdit::singleline(&mut self.settings_edit.api_key)
+                    theme::field(&mut self.settings_edit.api_key)
                         .id_source("settings-key-input")
                         .password(!self.reveal_key),
                 )
                 .labelled_by(label.id);
             theme::track(ui.ctx(), "settings-key-input", &response);
-            let response = ui.checkbox(&mut self.reveal_key, "Tampilkan kunci API");
+            let response = theme::checkbox(ui, true, egui::Checkbox::new(&mut self.reveal_key, "Tampilkan kunci API"));
             theme::track(ui.ctx(), "settings-key-reveal", &response);
             ui.horizontal_wrapped(|ui| {
                 if theme::button(
@@ -529,10 +530,10 @@ impl App {
             ui.add_space(8.0);
             error_text(ui, "Ganti file menghapus file tujuan dan progres unduhan lama. Tindakan ini tidak dapat dibatalkan.");
             theme::hint(ui, "Jika unduhan lama masih aktif, jeda dahulu. Engine tetap memeriksa konflik saat tindakan diterapkan.");
-            let response = ui.checkbox(
+            let response = theme::checkbox(ui, true, egui::Checkbox::new(
                 &mut self.replace_confirmed,
                 "Saya mengizinkan file lama dan progresnya dihapus",
-            );
+            ));
             theme::track(ui.ctx(), "conflict-consent", &response);
             ui.add_space(8.0);
             ui.horizontal_wrapped(|ui| {
@@ -579,10 +580,10 @@ impl App {
             }
             ui.add_space(8.0);
             theme::hint(ui, "Daftar ini tetap sama walaupun filter atau snapshot berubah. Unduhan aktif akan dihentikan sebelum dihapus.");
-            let response = ui.checkbox(
+            let response = theme::checkbox(ui, true, egui::Checkbox::new(
                 &mut delete_file,
                 "Hapus juga file hasil, termasuk file belum lengkap",
-            );
+            ));
             theme::track(ui.ctx(), "remove-files", &response);
             if delete_file {
                 error_text(
@@ -789,7 +790,7 @@ impl App {
         let edit = self.connections_edit.as_mut().unwrap();
         let mut save = false;
         ui.add_enabled_ui(can_edit, |ui| {
-            let response = ui.checkbox(&mut edit.use_default, "Gunakan batas bawaan antrean");
+            let response = theme::checkbox(ui, true, egui::Checkbox::new(&mut edit.use_default, "Gunakan batas bawaan antrean"));
             theme::track(ui.ctx(), "connections-default", &response);
             ui.horizontal_wrapped(|ui| {
                 let label = ui.label("Jumlah koneksi (1-32)");
