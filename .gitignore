@@ -8,10 +8,25 @@ __pycache__/
 # Internal notes and design drafts (kept locally only)
 /anti-slop/
 /CHROMEWEBSTORE.md
+/AGENTS.md
+/docs/
+/browser-extension/README.md
+/crates/rdm-torrent/README.md
 /crates/rdm-torrent/HANDOFF.md
+
+# Tests and developer tools, not needed to build or use RDM (kept locally only)
+/qa/
+/crates/*/tests/
+/crates/*/examples/
+*.test.cjs
+/installer/package-extension.ps1
+
+# Design sources: only files used by the build are published
+/branding/ui-icons/generate.py
 /branding/*
 !/branding/fonts/
-!/branding/kit/
 !/branding/ui-icons/
-!/branding/rdm*
+!/branding/rdm.ico
+!/branding/rdm-icon.png
+!/branding/rdm-icon-64.rgba
 !/branding/windows-resource.rs

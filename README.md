@@ -25,7 +25,11 @@ cd reverse-download-manager
 cargo run --release -p rdm-gui
 ```
 
-Buat ekstensi browser, ikuti [panduan ini](browser-extension/README.md#pemasangan-pengembangan-lokal).
+Buat ekstensi browser, pasang RDM dari installer dulu supaya browser bisa tersambung. Setelah itu:
+
+- Chrome, Edge, Brave: buka `chrome://extensions`, nyalakan **Developer mode**, klik **Load unpacked**, lalu pilih folder `browser-extension`.
+- Firefox: buka `about:debugging#/runtime/this-firefox`, klik **Load Temporary Add-on**, lalu pilih `firefox-extension/manifest.json`.
+
 Kalau build sendiri, download YouTube butuh [alat tambahan](installer/stage-video.ps1). Di installer sudah termasuk.
 
 ## Kritik dan saran
