@@ -17,7 +17,7 @@ from pywinauto.uia_defines import IUIA
 
 
 parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument("--bin-dir", type=Path, help="Directory containing the RDLM build to verify")
+parser.add_argument("--bin-dir", type=Path, help="Directory containing the RDM build to verify")
 parser.add_argument("--native-file-actions", action="store_true",
                     help="Requires consent: opens QA .txt in Notepad++, QA folder in Explorer, and overwrites clipboard")
 parser.add_argument("--native-only", action="store_true",
@@ -29,7 +29,7 @@ if args.native_only and not args.native_file_actions:
     parser.error("--native-only requires --native-file-actions and its explicit consent")
 BASE = Path(__file__).resolve().parents[1]
 BIN = args.bin_dir.resolve() if args.bin_dir else BASE / "target/debug"
-ROOT = Path(tempfile.mkdtemp(prefix="rdlm-row-qa-", dir=Path(os.environ["LOCALAPPDATA"]) / "Temp/opencode"))
+ROOT = Path(tempfile.mkdtemp(prefix="rdm-row-qa-", dir=Path(os.environ["LOCALAPPDATA"]) / "Temp/opencode"))
 report = {"checks": [], "artifacts": str(ROOT), "status": "running", "file_launch": "not attempted"}
 report["themes"] = args.themes
 ctypes.windll.user32.GetForegroundWindow.restype = ctypes.c_void_p
@@ -62,9 +62,9 @@ try:
         (folder / "delete.txt").write_text("Harmless isolated fixture for explicit delete consent", encoding="utf-8")
         fixtures = [(1, "missing.txt"), (2, "keep.txt"), (3, "delete.txt")]
         if args.native_file_actions:
-            text_name = f"rdlm-qa-é-{theme}-{ROOT.name}.txt"
+            text_name = f"rdm-qa-é-{theme}-{ROOT.name}.txt"
             text_file = folder / text_name
-            text_file.write_text("RDLM harmless QA text fixture. No executable content.\n", encoding="utf-8")
+            text_file.write_text("RDM harmless QA text fixture. No executable content.\n", encoding="utf-8")
             fixtures.append((4, text_name))
         for ident, name in fixtures:
             (config / f"download_db/list/{ident}.json").write_text(json.dumps({
@@ -73,9 +73,9 @@ try:
             }), encoding="utf-8")
         (config / "settings.json").write_text(json.dumps({"apiEnabled": False}), encoding="utf-8")
         (config / "ui-theme.txt").write_text(theme, encoding="utf-8")
-        env = dict(os.environ, RDLM_CONFIG_DIR=str(config))
+        env = dict(os.environ, RDM_CONFIG_DIR=str(config))
         with (config / "native.log").open("w", encoding="utf-8") as log:
-            process = subprocess.Popen([str(BIN / "rdlm-gui.exe")], env=env, stdout=log, stderr=log)
+            process = subprocess.Popen([str(BIN / "rdm-gui.exe")], env=env, stdout=log, stderr=log)
             native = window = None
             try:
                 native = Desktop(backend="win32").window(process=process.pid, title_re="Reverse Download Manager.*")
@@ -277,7 +277,7 @@ try:
                         win32clipboard.OpenClipboard()
                         try:
                             win32clipboard.EmptyClipboard()
-                            win32clipboard.SetClipboardData(13, "RDLM QA clipboard sentinel")
+                            win32clipboard.SetClipboardData(13, "RDM QA clipboard sentinel")
                         finally:
                             win32clipboard.CloseClipboard()
                         sequence = ctypes.windll.user32.GetClipboardSequenceNumber()
@@ -342,7 +342,7 @@ try:
                     })
 
                 try:
-                    result = subprocess.run([str(BIN / "rdlm.exe"), "exit"], env=env, capture_output=True, timeout=15)
+                    result = subprocess.run([str(BIN / "rdm.exe"), "exit"], env=env, capture_output=True, timeout=15)
                     cleanup["exit_code"] = result.returncode
                     if result.returncode != 0:
                         raise RuntimeError("QA exit returned code " + str(result.returncode))

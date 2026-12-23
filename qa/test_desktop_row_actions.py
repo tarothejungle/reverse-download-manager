@@ -133,7 +133,7 @@ class RowCleanupTests(unittest.TestCase):
         self.command = Mock(return_value=SimpleNamespace(returncode=0))
         self.process = Mock()
         self.report = {"checks": ["prior result"], "status": "running"}
-        self.env = {"RDLM_CONFIG_DIR": "isolated-qa-config"}
+        self.env = {"RDM_CONFIG_DIR": "isolated-qa-config"}
         scope = {"subprocess": SimpleNamespace(run=self.command, TimeoutExpired=subprocess.TimeoutExpired),
                  "process": self.process, "env": self.env, "BIN": Path("qa-bin"),
                  "theme": "dark", "report": self.report}
@@ -142,7 +142,7 @@ class RowCleanupTests(unittest.TestCase):
 
     def test_exit_uses_only_qa_environment_and_waits_for_owned_process(self):
         self.cleanup()
-        self.command.assert_called_once_with([str(Path("qa-bin/rdlm.exe")), "exit"],
+        self.command.assert_called_once_with([str(Path("qa-bin/rdm.exe")), "exit"],
                                              env=self.env, capture_output=True, timeout=15)
         self.process.wait.assert_called_once_with(timeout=15)
         self.process.terminate.assert_not_called()

@@ -1,0 +1,16 @@
+.filters{display:grid;grid-template-columns:1fr 170px;gap:10px}
+.all{display:flex;align-items:center;gap:12px;min-height:44px;padding:0 12px;margin-top:6px}
+#list{margin:0;padding:0;list-style:none;background:var(--card);border:1px solid var(--rule);border-radius:10px}
+#list:empty{display:none}
+#list li+li{border-top:1px solid var(--rule)}
+.row{display:flex;align-items:center;gap:12px;min-height:52px;padding:7px 12px;font-weight:400}
+label.row:hover{background:var(--hover)}
+.row:has(input:checked){background:var(--tint)}
+.row input,.all input{flex:none;width:18px;height:18px;margin:0}
+.row>span{flex:1;min-width:0}
+.row b,.row small{display:block;overflow-wrap:anywhere}
+.row small{font-size:12px}
+.row button{flex:none;min-height:36px;padding:5px 12px;font-size:13px}
+.row em{flex:none;max-width:45%;font-size:13px;font-style:normal;font-weight:700}
+.row em.failed{color:var(--danger)}
+@media(max-width:460px){.filters{grid-template-columns:1fr}}

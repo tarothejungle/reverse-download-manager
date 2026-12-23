@@ -1,6 +1,6 @@
 'use strict';
 
-const host = 'com.rdlm.native_host';
+const host = 'com.rdm.native_host';
 const web = ['https://*/*', 'http://*/*'];
 
 async function registerMenus() {
@@ -16,9 +16,14 @@ browser.runtime.onMessage.addListener((message, sender) => {
   if (sender.id !== browser.runtime.id || !['videoChoices', 'queueVideo'].includes(message.action)) return;
   if (!sender.tab || sender.tab.incognito || sender.frameId !== 0 || !sender.url?.startsWith('https://www.youtube.com/')) return;
   const url = new URL(sender.tab.url || sender.url);
-  if (url.origin !== 'https://www.youtube.com' || url.pathname !== '/watch' || url.searchParams.get('v') !== message.payload?.video) return Promise.resolve({error:'navigation'});
+  if (url.origin !== 'https://www.youtube.com' || !youtubeVideo(url) || youtubeVideo(url) !== message.payload?.video) return Promise.resolve({error:'navigation'});
   return send(message.action, message.payload).catch(() => ({error:'native'}));
 });
+
+// The video a YouTube tab shows, on a watch page or in Shorts.
+function youtubeVideo(url) {
+  return url.pathname === '/watch' ? url.searchParams.get('v') : /^\/shorts\/([\w-]{11})\/?$/.exec(url.pathname)?.[1];
+}
 
 async function send(action, payload) {
   const reply = await browser.runtime.sendNativeMessage(host, {

@@ -1,12 +1,12 @@
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = New-Object Text.UTF8Encoding($false)
 . (Join-Path $PSScriptRoot '..\installer\browser-integration-core.ps1')
-$run = Join-Path $env:LOCALAPPDATA "Temp\opencode\rdlm-integration-fixture-$([guid]::NewGuid().ToString('N'))"
-$registryRoot = "HKCU:\Software\RDLM-IntegrationQA-$([guid]::NewGuid().ToString('N'))"
-$install = Join-Path $run "Aplikasi RDLM $([char]0xE9)disi QA"
+$run = Join-Path $env:LOCALAPPDATA "Temp\opencode\rdm-integration-fixture-$([guid]::NewGuid().ToString('N'))"
+$registryRoot = "HKCU:\Software\RDM-IntegrationQA-$([guid]::NewGuid().ToString('N'))"
+$install = Join-Path $run "Aplikasi RDM $([char]0xE9)disi QA"
 New-Item -ItemType Directory -Path $install -Force | Out-Null
 New-Item -Path $registryRoot -Force | Out-Null
-[IO.File]::WriteAllBytes((Join-Path $install 'rdlm-native-host.exe'), [byte[]]@())
+[IO.File]::WriteAllBytes((Join-Path $install 'rdm-native-host.exe'), [byte[]]@())
 $script:FixtureBrowsers = @{}
 $script:Opened = @()
 $checks = @()
@@ -32,21 +32,21 @@ $stores = [pscustomobject]@{}
 foreach ($browser in @('chrome', 'edge', 'brave', 'opera')) {
     $id = switch ($browser) { chrome { 'a' * 32 } edge { 'b' * 32 } brave { 'c' * 32 } opera { 'd' * 32 } }
     $url = switch ($browser) {
-        edge { "https://microsoftedge.microsoft.com/addons/detail/rdlm-qa-fixture/$id" }
-        opera { 'https://addons.opera.com/en/extensions/details/rdlm-qa-fixture/' }
-        default { "https://chromewebstore.google.com/detail/rdlm-qa-fixture/$id" }
+        edge { "https://microsoftedge.microsoft.com/addons/detail/rdm-qa-fixture/$id" }
+        opera { 'https://addons.opera.com/en/extensions/details/rdm-qa-fixture/' }
+        default { "https://chromewebstore.google.com/detail/rdm-qa-fixture/$id" }
     }
     $stores | Add-Member -NotePropertyName $browser -NotePropertyValue ([pscustomobject]@{ extensionId = $id; storeUrl = $url })
 }
 $chromeKey = Get-HostKey 'chrome' $registryRoot
 $edgeKey = Get-HostKey 'edge' $registryRoot
-$statePath = Join-Path $install 'browser-integration-state.json'
+$statePath = Get-StatePath $install
 $report = @{ artifacts = $run; status = 'failed'; checks = @(); isolation = $registryRoot }
 try {
     foreach ($browser in @('chrome', 'edge', 'brave')) {
-        $exe = Join-Path $run $script:RdlmBrowsers[$browser].Exe
+        $exe = Join-Path $run $script:RdmBrowsers[$browser].Exe
         [IO.File]::WriteAllBytes($exe, [byte[]]@())
-        $script:FixtureBrowsers[$script:RdlmBrowsers[$browser].Exe] = $exe
+        $script:FixtureBrowsers[$script:RdmBrowsers[$browser].Exe] = $exe
     }
     $statuses = @(Get-BrowserStatus $stores)
     Assert-Equal @($statuses | Where-Object ready | ForEach-Object browser) @('chrome', 'edge', 'brave') 'Only detected browsers are offered'
@@ -81,7 +81,7 @@ try {
     Assert-Equal @(Get-IntegrationState $install | ForEach-Object browser | Sort-Object) @('brave', 'chrome', 'edge') 'Reinstall lost selected browsers'
     Assert-Equal ([IO.File]::ReadAllText($preferences)) $off 'Reinstall changed capture preferences'
     Assert-True ([IO.File]::ReadAllBytes($manifest)[0] -ne 239) 'Manifest has UTF-8 BOM'
-    Assert-Equal (Get-Content -LiteralPath $manifest -Raw -Encoding UTF8 | ConvertFrom-Json).path (Join-Path $install 'rdlm-native-host.exe') 'Unicode installation path differs'
+    Assert-Equal (Get-Content -LiteralPath $manifest -Raw -Encoding UTF8 | ConvertFrom-Json).path (Join-Path $install 'rdm-native-host.exe') 'Unicode installation path differs'
     $checks += 'reinstall preserves selections and global-off fixture; Unicode paths use BOM-free JSON'
 
     $before = (Get-FileHash -LiteralPath $manifest).Hash
@@ -107,13 +107,13 @@ try {
     $stores.chrome.storeUrl = $validUrl
     $checks += 'HTTP, credentials, lookalike host and listing-ID mismatch fail before writing or opening stores'
 
-    Set-Item -LiteralPath $edgeKey -Value 'C:\other-rdlm-install\native-host.json'
+    Set-Item -LiteralPath $edgeKey -Value 'C:\other-rdm-install\native-host.json'
     Assert-Throws { Install-BrowserIntegration $install $stores @('edge') -RegistryRoot $registryRoot } 'Another installation was overwritten' 'dimiliki pemasangan lain'
     $checks += 'registration replaced by another installation is not overwritten'
     Set-ItemProperty -LiteralPath $chromeKey -Name 'FixtureUserValue' -Value 'preserve'
     New-Item -Path "$chromeKey\FixtureUserSubkey" -Force | Out-Null
     Remove-BrowserIntegration $install -RegistryRoot $registryRoot
-    Assert-Equal (Get-Item -LiteralPath $edgeKey).GetValue('') 'C:\other-rdlm-install\native-host.json' 'Uninstall deleted another registration'
+    Assert-Equal (Get-Item -LiteralPath $edgeKey).GetValue('') 'C:\other-rdm-install\native-host.json' 'Uninstall deleted another registration'
     Assert-Equal (Get-Item -LiteralPath $chromeKey).GetValue('FixtureUserValue') 'preserve' 'Uninstall deleted another registry value'
     Assert-True (Test-Path -LiteralPath "$chromeKey\FixtureUserSubkey") 'Uninstall deleted another subkey'
     Assert-True ($null -eq (Get-Item -LiteralPath $chromeKey).GetValue('')) 'Owned default value was not removed'
@@ -152,13 +152,13 @@ try {
 
     $manualInstall = Join-Path $run 'manual-chrome'
     New-Item -ItemType Directory -Path $manualInstall | Out-Null
-    [IO.File]::WriteAllBytes((Join-Path $manualInstall 'rdlm-native-host.exe'), [byte[]]@())
+    [IO.File]::WriteAllBytes((Join-Path $manualInstall 'rdm-native-host.exe'), [byte[]]@())
     $manualRoot = Join-Path $registryRoot 'Manual'
     $manualKey = Get-HostKey 'chrome' $manualRoot
     Assert-Throws { Install-BrowserIntegration $manualInstall $null @('chrome') -ManualChromeId 'bad' -RegistryRoot $manualRoot } 'Invalid ID accepted' 'ID ekstensi'
     Assert-True (-not (Test-Path -LiteralPath $manualKey)) 'Invalid ID wrote registry'
     $manualId = 'a' * 32
-    $unownedManifest = Join-Path $manualInstall 'com.rdlm.native_host.chrome.json'
+    $unownedManifest = Get-HostManifest $manualInstall 'chrome'
     New-Item -Path $manualKey -Force | Out-Null
     Set-Item -LiteralPath $manualKey -Value $unownedManifest
     Assert-Throws { Install-BrowserIntegration $manualInstall $null @('chrome') -ManualChromeId $manualId -RegistryRoot $manualRoot } 'Unowned registry target accepted' 'dimiliki pemasangan lain'
@@ -169,15 +169,58 @@ try {
     $manualNative = Get-Content -LiteralPath $manualManifest -Raw -Encoding UTF8 | ConvertFrom-Json
     Assert-True ($result.Count -eq 1 -and $result[0].registered -and -not $result[0].storeOpened) 'Manual registration result differs'
     Assert-Equal @($manualNative.allowed_origins) @("chrome-extension://$manualId/") 'Manual registration origin differs'
-    New-Item -Type Directory (Join-Path $manualInstall 'browser-extension') | Out-Null
-    New-Item -Type File (Join-Path $manualInstall 'browser-extension\manifest.json') | Out-Null
-    Assert-Equal $manualNative.path (Join-Path $manualInstall 'rdlm-native-host.exe') 'Manual host path differs'
+    New-Item -Type Directory (Join-Path $manualInstall 'Ekstensi Browser\Chrome') | Out-Null
+    New-Item -Type File (Join-Path $manualInstall 'Ekstensi Browser\Chrome\manifest.json') | Out-Null
+    Assert-Equal $manualNative.path (Join-Path $manualInstall 'rdm-native-host.exe') 'Manual host path differs'
     Install-BrowserIntegration $manualInstall $null @('chrome') -ManualChromeId $manualId -RegistryRoot $manualRoot | Out-Null
-    $updated = Get-Content (Join-Path $manualInstall 'com.rdlm.native_host.chrome.json') -Raw | ConvertFrom-Json
+    $updated = Get-Content (Get-HostManifest $manualInstall 'chrome') -Raw | ConvertFrom-Json
     Assert-Equal @($updated.allowed_origins) @(@("chrome-extension://$manualId/", "chrome-extension://$script:BundledChromeId/") | Sort-Object) 'Upgrade must keep both Chrome IDs'
     Remove-BrowserIntegration $manualInstall -RegistryRoot $manualRoot
     Assert-True (-not (Test-Path -LiteralPath $manualKey)) 'Manual registry was not cleaned up'
     $checks += 'explicit manual Chrome registration validates ID, uses owned manifest, supports reinstall and owned cleanup'
+
+    $oldInstall = Join-Path $run 'old-layout'
+    New-Item -ItemType Directory -Path $oldInstall | Out-Null
+    [IO.File]::WriteAllBytes((Join-Path $oldInstall 'rdm-native-host.exe'), [byte[]]@())
+    $oldRoot = Join-Path $registryRoot 'OldLayout'
+    $oldKey = Get-HostKey 'chrome' $oldRoot 'com.rdlm.native_host'
+    $newKey = Get-HostKey 'chrome' $oldRoot
+    $oldManifest = Join-Path $oldInstall 'com.rdlm.native_host.chrome.json'
+    $oldState = Join-Path $oldInstall 'browser-integration-state.json'
+    function Set-OldLayout {
+        Write-IntegrationJson $oldManifest @{ name = 'com.rdlm.native_host' }
+        Write-IntegrationJson $oldState @(@{ browser = 'chrome'; extensionId = $manualId; manifest = $oldManifest; manifestHash = (Get-FileHash -LiteralPath $oldManifest).Hash })
+        New-Item -Path $oldKey -Force | Out-Null
+        Set-Item -LiteralPath $oldKey -Value $oldManifest
+    }
+    Set-OldLayout
+    Install-BrowserIntegration $oldInstall $null @('chrome') -ManualChromeId $manualId -RegistryRoot $oldRoot | Out-Null
+    $newManifest = Get-HostManifest $oldInstall 'chrome'
+    Assert-Equal (Get-Item -LiteralPath $newKey).GetValue('') $newManifest 'Upgrade did not register the new name'
+    Assert-True (-not (Test-Path -LiteralPath $oldKey)) 'Upgrade left the old name registered'
+    Assert-True (-not (Test-Path -LiteralPath $oldManifest) -and -not (Test-Path -LiteralPath $oldState)) 'Upgrade left old files in the program folder'
+    New-Item -Path $oldKey -Force | Out-Null
+    Set-Item -LiteralPath $oldKey -Value $oldManifest
+    Install-BrowserIntegration $oldInstall $null @('chrome') -ManualChromeId $manualId -RegistryRoot $oldRoot | Out-Null
+    Assert-True (-not (Test-Path -LiteralPath $oldKey)) 'Interrupted rename was not repaired'
+    New-Item -Path $oldKey -Force | Out-Null
+    Set-Item -LiteralPath $oldKey -Value 'C:\other-install\native-host.json'
+    Install-BrowserIntegration $oldInstall $null @('chrome') -ManualChromeId $manualId -RegistryRoot $oldRoot | Out-Null
+    Assert-Equal (Get-Item -LiteralPath $oldKey).GetValue('') 'C:\other-install\native-host.json' 'Upgrade removed another installation'
+    Remove-Item -LiteralPath $oldKey
+    Remove-BrowserIntegration $oldInstall -RegistryRoot $oldRoot
+    Assert-True (-not (Test-Path -LiteralPath $newKey) -and -not (Test-Path -LiteralPath $newManifest)) 'Moved registration was not cleaned up'
+    Set-OldLayout
+    Remove-BrowserIntegration $oldInstall -RegistryRoot $oldRoot
+    Assert-True (-not (Test-Path -LiteralPath $oldKey) -and -not (Test-Path -LiteralPath $oldManifest) -and -not (Test-Path -LiteralPath $oldState)) 'Old layout was not removable'
+    # Same rename for builds that already used browser-host.
+    $oldManifest = Join-Path $oldInstall 'browser-host\com.rdlm.native_host.chrome.json'
+    $oldState = Get-StatePath $oldInstall
+    Set-OldLayout
+    Install-BrowserIntegration $oldInstall $null @('chrome') -ManualChromeId $manualId -RegistryRoot $oldRoot | Out-Null
+    Assert-True ((Test-Path -LiteralPath $newKey) -and -not (Test-Path -LiteralPath $oldKey) -and -not (Test-Path -LiteralPath $oldManifest)) 'browser-host rename was incomplete'
+    Remove-BrowserIntegration $oldInstall -RegistryRoot $oldRoot
+    $checks += 'old layout moves into browser-host, repairs an interrupted move and stays removable'
     $report.status = 'passed'
 } catch {
     $report.error = $_.Exception.Message

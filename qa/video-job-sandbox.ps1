@@ -5,7 +5,7 @@ $result = 'C:\RDM-QA\results\video-job-tests.txt'
 $stage = 'C:\RDM-QA\results\video-job-stage.txt'
 try {
     'script-started' | Set-Content -Path $stage -Encoding UTF8
-    $run = Join-Path $env:TEMP ('rdlm-video-job-' + [guid]::NewGuid().ToString('N'))
+    $run = Join-Path $env:TEMP ('rdm-video-job-' + [guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $run | Out-Null
     $env:RDM_JOB_FIXTURE_EXE = 'C:\RDM-QA\input\video-job-fixture.exe'
     $env:RDM_PROBE_FIXTURE_EXE = 'C:\RDM-QA\input\video-probe-fixture.exe'
@@ -48,7 +48,7 @@ try {
         New-Item -ItemType Directory -Path $fixtureDir | Out-Null
         $env:RDM_JOB_FIXTURE_DIR = $fixtureDir
         $testOutput += "Test: $test"
-        $output = @(& 'C:\RDM-QA\input\rdlm-core-tests.exe' --ignored --exact $test --test-threads=1 2>&1)
+        $output = @(& 'C:\RDM-QA\input\rdm-core-tests.exe' --ignored --exact $test --test-threads=1 2>&1)
         $testOutput += $output
         if ($LASTEXITCODE -ne 0) { $exit = 1 }
         if (-not ($output -contains "test $test ... ok")) {

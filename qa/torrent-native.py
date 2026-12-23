@@ -21,7 +21,7 @@ from desktop_guard import DesktopGuard
 from torrent_observer import PayloadWatch, SEEDING_ROW_TITLE_RE, SAVED_ROW_TITLE_RE, last_sample, multifile_cache
 
 BASE = Path(__file__).resolve().parents[1]
-ROOT = Path(tempfile.mkdtemp(prefix="rdlm-torrent-native-", dir=Path(os.environ["LOCALAPPDATA"]) / "Temp/opencode"))
+ROOT = Path(tempfile.mkdtemp(prefix="rdm-torrent-native-", dir=Path(os.environ["LOCALAPPDATA"]) / "Temp/opencode"))
 ctypes.windll.user32.GetForegroundWindow.restype = ctypes.c_void_p
 report = {"status": "running", "checks": [], "artifacts": str(ROOT)}
 process = None
@@ -51,7 +51,7 @@ parser.add_argument("--fixture-exe", type=Path, default=BASE / "target/debug/exa
 args = parser.parse_args()
 args.bin_dir = args.bin_dir.resolve()
 args.fixture_exe = args.fixture_exe.resolve()
-for executable in ["rdlm-gui.exe", "rdlm.exe"]:
+for executable in ["rdm-gui.exe", "rdm.exe"]:
     if not (args.bin_dir / executable).is_file():
         parser.error("Missing binary: " + str(args.bin_dir / executable))
 if (args.transfer or args.inspect_magnet) and not args.fixture_exe.is_file():
@@ -170,7 +170,7 @@ def inspect_loopback_magnet(config):
 
 def guard():
     if ctypes.windll.user32.GetForegroundWindow() != native.handle:
-        raise AssertionError("Focus left isolated RDLM. Input stopped; no focus reclaim.")
+        raise AssertionError("Focus left isolated RDM. Input stopped; no focus reclaim.")
 
 
 def click(name, kind="Button"):
@@ -183,7 +183,7 @@ def click(name, kind="Button"):
 def launch():
     global process, native, window, log
     log = (ROOT / "native.log").open("a", encoding="utf-8")
-    process = subprocess.Popen([str(args.bin_dir / "rdlm-gui.exe")], env=dict(os.environ, RDLM_CONFIG_DIR=str(ROOT / "config")), stdout=log, stderr=log)
+    process = subprocess.Popen([str(args.bin_dir / "rdm-gui.exe")], env=dict(os.environ, RDM_CONFIG_DIR=str(ROOT / "config")), stdout=log, stderr=log)
     native = Desktop(backend="win32").window(process=process.pid, title_re="Reverse Download Manager.*")
     native.wait("visible", timeout=30)
     DesktopGuard.interactive()
@@ -220,7 +220,7 @@ def picker(name, title, path=None, while_open=None):
 
     def dialog_guard():
         if ctypes.windll.user32.GetForegroundWindow() != dialog.handle:
-            raise AssertionError("Focus left RDLM picker. Input stopped; no focus reclaim.")
+            raise AssertionError("Focus left RDM picker. Input stopped; no focus reclaim.")
 
     dialog_guard()
     if while_open:
@@ -370,8 +370,8 @@ def close_gui(config):
 
 
 def stop_gui(config):
-    stopped = subprocess.run([str(args.bin_dir / "rdlm.exe"), "exit"],
-        env=dict(os.environ, RDLM_CONFIG_DIR=str(config)), capture_output=True,
+    stopped = subprocess.run([str(args.bin_dir / "rdm.exe"), "exit"],
+        env=dict(os.environ, RDM_CONFIG_DIR=str(config)), capture_output=True,
         timeout=20, creationflags=subprocess.CREATE_NO_WINDOW)
     assert stopped.returncode == 0, stopped.stderr.decode("utf-8", errors="replace")
     process.wait(timeout=20)
@@ -707,8 +707,8 @@ def run():
         fixture.write_bytes(b"d4:infod6:lengthi1e4:name11:fixture.bin12:piece lengthi16384e6:pieces20:00000000000000000000ee")
 
         def submit_review():
-            result = subprocess.run([str(args.bin_dir / "rdlm.exe"), "torrent", str(fixture)],
-                env=dict(os.environ, RDLM_CONFIG_DIR=str(config)), capture_output=True, timeout=15,
+            result = subprocess.run([str(args.bin_dir / "rdm.exe"), "torrent", str(fixture)],
+                env=dict(os.environ, RDM_CONFIG_DIR=str(config)), capture_output=True, timeout=15,
                 creationflags=subprocess.CREATE_NO_WINDOW)
             result.check_returncode()
             use = window.child_window(title="Pakai", control_type="Button")
@@ -909,8 +909,8 @@ def run():
         if args.interrupt_transfer:
             process.kill()
         else:
-            stopped = subprocess.run([str(args.bin_dir / "rdlm.exe"), "exit"],
-                env=dict(os.environ, RDLM_CONFIG_DIR=str(config)), capture_output=True, timeout=20)
+            stopped = subprocess.run([str(args.bin_dir / "rdm.exe"), "exit"],
+                env=dict(os.environ, RDM_CONFIG_DIR=str(config)), capture_output=True, timeout=20)
             assert stopped.returncode == 0
         process.wait(timeout=20)
         if args.interrupt_transfer:
@@ -951,8 +951,8 @@ def run():
         journal = config / "torrents/1"
         unavailable = config / "torrents/1-unavailable"
         journal.rename(unavailable)
-    stopped = subprocess.run([str(args.bin_dir / "rdlm.exe"), "exit"],
-        env=dict(os.environ, RDLM_CONFIG_DIR=str(config)), capture_output=True, timeout=20)
+    stopped = subprocess.run([str(args.bin_dir / "rdm.exe"), "exit"],
+        env=dict(os.environ, RDM_CONFIG_DIR=str(config)), capture_output=True, timeout=20)
     assert stopped.returncode == 0, stopped.stderr.decode("utf-8", errors="replace")
     if args.exit_retry:
         window.child_window(title="Coba simpan lagi", control_type="Button").wait("exists", timeout=15)

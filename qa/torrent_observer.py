@@ -13,7 +13,7 @@ def multifile_cache(folder, checkpoint):
     assert len(selected) == 2 and len(set(selected)) == 2
     skipped = {0, 1, 2} - set(selected)
     assert len(skipped) == 1 and set(selected) <= {0, 1, 2}
-    cache_path = f".rdlm-piece-cache/{skipped.pop()}.bin"
+    cache_path = f".rdm-piece-cache/{skipped.pop()}.bin"
     expected = {"fixture.bin": 262144, "nested/wanted.bin": 196613, cache_path: 98307}
     entries = checkpoint["receipt"]["files"]
     actual = {entry["path"].replace("\\", "/"): entry["length"] for entry in entries}

@@ -61,7 +61,7 @@ globalThis.chrome = {storage:{onChanged:{addListener(){}}},runtime:{async sendMe
                 page.on("download", lambda item: downloads.append(item.suggested_filename))
                 page.on("pageerror", lambda error: errors.append(str(error)))
                 page.goto(f"{ORIGIN}/cpsess123456/frontend/meridian/index.html#/files")
-                page.wait_for_selector("html[data-rdlm-capture]", state="attached")
+                page.wait_for_selector("html[data-rdm-capture]", state="attached")
                 page.click(selector)
                 try:
                     page.wait_for_function("qaApprovals.length === 1", timeout=3000)

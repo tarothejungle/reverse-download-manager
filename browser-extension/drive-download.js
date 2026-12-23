@@ -1,9 +1,9 @@
 (() => {
-  if (globalThis.rdlmDriveDownload) return;
-  globalThis.rdlmDriveDownload = true;
+  if (globalThis.rdmDriveDownload) return;
+  globalThis.rdmDriveDownload = true;
   if (new URL(location.href).origin !== 'https://drive.google.com') return;
   function approve(value) {
-    if (!document.documentElement?.hasAttribute('data-rdlm-capture')) return false;
+    if (!document.documentElement?.hasAttribute('data-rdm-capture')) return false;
     let url;
     try { url = new URL(String(value), location.href); } catch { return false; }
     const endpoint = url.protocol === 'https:' && !url.username && !url.password && !url.port &&
@@ -13,7 +13,7 @@
     if (!endpoint) return false;
     // Drive may create its iframe after asynchronous preparation. This only
     // opens approval; the page cannot authorize native delivery.
-    window.postMessage({type:'rdlm:drive-download', url:url.href}, location.origin);
+    window.postMessage({type:'rdm:drive-download', url:url.href}, location.origin);
     return true;
   }
   const descriptor = Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, 'src');

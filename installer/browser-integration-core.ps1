@@ -1,4 +1,4 @@
-$script:RdlmBrowsers = [ordered]@{
+$script:RdmBrowsers = [ordered]@{
     chrome = @{ Label = 'Chrome'; Exe = 'chrome.exe'; Paths = @('Google\Chrome\Application\chrome.exe'); Family = 'chrome' }
     edge = @{ Label = 'Edge'; Exe = 'msedge.exe'; Paths = @('Microsoft\Edge\Application\msedge.exe'); Family = 'edge' }
     brave = @{ Label = 'Brave'; Exe = 'brave.exe'; Paths = @('BraveSoftware\Brave-Browser\Application\brave.exe'); Family = 'chrome' }
@@ -51,8 +51,8 @@ function Get-StoreProblem([string]$Browser, $Store) {
 }
 
 function Get-BrowserStatus($Stores) {
-    foreach ($browser in $script:RdlmBrowsers.Keys) {
-        $definition = $script:RdlmBrowsers[$browser]
+    foreach ($browser in $script:RdmBrowsers.Keys) {
+        $definition = $script:RdmBrowsers[$browser]
         $exe = Find-Browser $definition
         $problem = Get-StoreProblem $browser $Stores.$browser
         [pscustomobject]@{
@@ -69,27 +69,64 @@ function Get-BrowserStatus($Stores) {
 
 $script:BundledChromeId = 'bnhmehkmecmbaollgdejbpnbfbjediac'
 
-function Get-HostKey([string]$Family, [string]$RegistryRoot) {
+$script:HostName = 'com.rdm.native_host'
+# Name used before 0.2.57. Only entries that point into this installation are removed.
+$script:OldHostName = 'com.rdlm.native_host'
+
+function Get-HostKey([string]$Family, [string]$RegistryRoot, [string]$Name = $script:HostName) {
     $relative = switch ($Family) {
-        'chrome' { 'Software\Google\Chrome\NativeMessagingHosts\com.rdlm.native_host' }
-        'edge' { 'Software\Microsoft\Edge\NativeMessagingHosts\com.rdlm.native_host' }
+        'chrome' { 'Software\Google\Chrome\NativeMessagingHosts' }
+        'edge' { 'Software\Microsoft\Edge\NativeMessagingHosts' }
         default { throw 'Keluarga native host tidak didukung.' }
     }
-    return Join-Path $RegistryRoot $relative
+    return Join-Path (Join-Path $RegistryRoot $relative) $Name
+}
+
+function Get-HostManifest([string]$InstallDir, [string]$Family) {
+    return Join-Path $InstallDir "browser-host\$script:HostName.$Family.json"
+}
+
+# Older releases kept the manifest and the state file next to the executables.
+function Get-OldHostManifests([string]$InstallDir, [string]$Family) {
+    foreach ($folder in 'browser-host\', '') {
+        foreach ($browser in @($Family) + @($script:RdmBrowsers.Keys | Where-Object { $script:RdmBrowsers[$_].Family -eq $Family })) {
+            Join-Path $InstallDir "$folder$script:OldHostName.$browser.json"
+        }
+    }
+}
+
+function Remove-HostRegistration([string]$Key, [string]$Manifest) {
+    if (-not (Test-Path -LiteralPath $Key) -or (Get-Item -LiteralPath $Key).GetValue('') -ne $Manifest) { return }
+    # Remove-ItemProperty rejects the empty name of the actual unnamed registry value.
+    $parent = Get-Item -LiteralPath (Split-Path $Key -Parent)
+    $writable = $null
+    try {
+        $writable = $parent.OpenSubKey((Split-Path $Key -Leaf), $true)
+        if ($writable.GetValue('') -eq $Manifest) { $writable.DeleteValue('', $false) }
+    } finally {
+        if ($writable) { $writable.Dispose() }
+        $parent.Dispose()
+    }
+    $remaining = Get-Item -LiteralPath $Key
+    if ($remaining.GetValueNames().Length -eq 0 -and $remaining.SubKeyCount -eq 0) { Remove-Item -LiteralPath $Key }
+}
+
+function Get-StatePath([string]$InstallDir) {
+    return Join-Path $InstallDir 'browser-host\browser-integration-state.json'
 }
 
 function Get-IntegrationState([string]$InstallDir) {
-    $path = Join-Path $InstallDir 'browser-integration-state.json'
+    $path = Get-StatePath $InstallDir
+    if (-not (Test-Path -LiteralPath $path)) { $path = Join-Path $InstallDir 'browser-integration-state.json' }
     if (-not (Test-Path -LiteralPath $path)) { return @() }
     $state = Get-Content -LiteralPath $path -Raw -Encoding UTF8 | ConvertFrom-Json
     foreach ($entry in @($state)) {
-        if (-not $script:RdlmBrowsers.Contains($entry.browser) -or -not $script:RdlmBrowsers[$entry.browser].Family) {
+        if (-not $script:RdmBrowsers.Contains($entry.browser) -or -not $script:RdmBrowsers[$entry.browser].Family) {
             throw 'Catatan integrasi browser tidak valid. Tidak ada registrasi diubah.'
         }
-        $family = $script:RdlmBrowsers[$entry.browser].Family
-        $expected = Join-Path $InstallDir "com.rdlm.native_host.$family.json"
-        $legacy = Join-Path $InstallDir "com.rdlm.native_host.$($entry.browser).json"
-        if ($entry.manifest -ne $expected -and $entry.manifest -ne $legacy) {
+        $family = $script:RdmBrowsers[$entry.browser].Family
+        $allowed = @(Get-HostManifest $InstallDir $family) + @(Get-OldHostManifests $InstallDir $family)
+        if ($entry.manifest -notin $allowed) {
             throw 'Kepemilikan manifest tidak valid. Tidak ada registrasi diubah.'
         }
     }
@@ -114,24 +151,24 @@ function Install-BrowserIntegration {
     }
     # Validate every requested offer before writing a manifest or opening any browser.
     foreach ($browser in $selected) {
-        if (-not $script:RdlmBrowsers.Contains($browser)) { throw 'Browser tidak didukung.' }
+        if (-not $script:RdmBrowsers.Contains($browser)) { throw 'Browser tidak didukung.' }
         if ($ManualChromeId) {
             $offers += [pscustomobject]@{ browser = $browser; executable = $null; storeUrl = $null }
         } else {
-            $exe = Find-Browser $script:RdlmBrowsers[$browser]
+            $exe = Find-Browser $script:RdmBrowsers[$browser]
             if (-not $exe) { throw "$browser tidak terdeteksi. Tidak ada perubahan browser." }
             $problem = Get-StoreProblem $browser $Stores.$browser
             if ($problem) { throw "$browser`: $problem Tidak ada perubahan browser." }
             $offers += [pscustomobject]@{ browser = $browser; executable = $exe; storeUrl = $Stores.$browser.storeUrl }
         }
     }
-    $families = @($selected | ForEach-Object { $script:RdlmBrowsers[$_].Family } | Where-Object { $_ } | Select-Object -Unique)
-    $hostExe = Join-Path $InstallDir 'rdlm-native-host.exe'
+    $families = @($selected | ForEach-Object { $script:RdmBrowsers[$_].Family } | Where-Object { $_ } | Select-Object -Unique)
+    $hostExe = Join-Path $InstallDir 'rdm-native-host.exe'
     if ($families.Count -and -not (Test-Path -LiteralPath $hostExe -PathType Leaf)) { throw 'Native host RDM tidak ditemukan.' }
     foreach ($family in $families) {
         $key = Get-HostKey $family $RegistryRoot
-        $manifest = Join-Path $InstallDir "com.rdlm.native_host.$family.json"
-        $owners = @($state | Where-Object { $script:RdlmBrowsers[$_.browser].Family -eq $family })
+        $manifest = Get-HostManifest $InstallDir $family
+        $owners = @($state | Where-Object { $script:RdmBrowsers[$_.browser].Family -eq $family })
         if (Test-Path -LiteralPath $key) {
             $current = (Get-Item -LiteralPath $key).GetValue('')
             $owned = @($owners | ForEach-Object { $_.manifest })
@@ -152,9 +189,9 @@ function Install-BrowserIntegration {
         }
     }
     foreach ($family in $families) {
-        $manifest = Join-Path $InstallDir "com.rdlm.native_host.$family.json"
-        $members = @($state | Where-Object { $script:RdlmBrowsers[$_.browser].Family -eq $family } | ForEach-Object { $_.browser }) +
-            @($selected | Where-Object { $script:RdlmBrowsers[$_].Family -eq $family })
+        $manifest = Get-HostManifest $InstallDir $family
+        $members = @($state | Where-Object { $script:RdmBrowsers[$_.browser].Family -eq $family } | ForEach-Object { $_.browser }) +
+            @($selected | Where-Object { $script:RdmBrowsers[$_].Family -eq $family })
         $entries = @()
         foreach ($browser in @($members | Select-Object -Unique)) {
             $previous = $state | Where-Object { $_.browser -eq $browser } | Select-Object -First 1
@@ -163,24 +200,35 @@ function Install-BrowserIntegration {
             $entries += [pscustomobject]@{ browser = $browser; extensionId = $id; manifest = $manifest; manifestHash = '' }
         }
         $origins = @($entries | ForEach-Object { "chrome-extension://$($_.extensionId)/" } | Sort-Object -Unique)
-        if ($family -eq 'chrome' -and 'chrome' -in $members -and (Test-Path -LiteralPath (Join-Path $InstallDir 'browser-extension\manifest.json') -PathType Leaf)) {
+        if ($family -eq 'chrome' -and 'chrome' -in $members -and (Test-Path -LiteralPath (Join-Path $InstallDir 'Ekstensi Browser\Chrome\manifest.json') -PathType Leaf)) {
             $origins = @(($origins + "chrome-extension://$script:BundledChromeId/") | Sort-Object -Unique)
         }
-        Write-IntegrationJson $manifest @{ name = 'com.rdlm.native_host'; description = 'RDM browser native messaging host';
+        New-Item -ItemType Directory -Force -Path (Split-Path $manifest -Parent) | Out-Null
+        Write-IntegrationJson $manifest @{ name = $script:HostName; description = 'RDM browser native messaging host';
             path = $hostExe; type = 'stdio'; allowed_origins = $origins }
         $hash = (Get-FileHash -LiteralPath $manifest).Hash
+        $moved = @($state | Where-Object { $script:RdmBrowsers[$_.browser].Family -eq $family -and $_.manifest -ne $manifest -and $_.manifestHash })
         foreach ($entry in $entries) { $entry.manifestHash = $hash }
-        $state = @($state | Where-Object { $script:RdlmBrowsers[$_.browser].Family -ne $family }) + $entries
+        $state = @($state | Where-Object { $script:RdmBrowsers[$_.browser].Family -ne $family }) + $entries
         # Persist ownership before registration, so a failed registry write is still cleanable.
-        Write-IntegrationJson (Join-Path $InstallDir 'browser-integration-state.json') @($state)
+        Write-IntegrationJson (Get-StatePath $InstallDir) @($state)
         $key = Get-HostKey $family $RegistryRoot
         New-Item -Path $key -Force | Out-Null
         Set-Item -LiteralPath $key -Value $manifest
+        $oldKey = Get-HostKey $family $RegistryRoot $script:OldHostName
+        foreach ($old in Get-OldHostManifests $InstallDir $family) { Remove-HostRegistration $oldKey $old }
+        foreach ($entry in $moved) {
+            if ((Test-Path -LiteralPath $entry.manifest -PathType Leaf) -and (Get-FileHash -LiteralPath $entry.manifest).Hash -eq $entry.manifestHash) {
+                Remove-Item -LiteralPath $entry.manifest
+            }
+        }
+        $oldState = Join-Path $InstallDir 'browser-integration-state.json'
+        if (Test-Path -LiteralPath $oldState) { Remove-Item -LiteralPath $oldState }
     }
     foreach ($offer in $offers) {
         if ($OpenStore) { Open-BrowserStore $offer.executable ([uri]$offer.storeUrl) }
         [pscustomobject]@{ browser = $offer.browser; storeOpened = [bool]$OpenStore;
-            registered = [bool]$script:RdlmBrowsers[$offer.browser].Family }
+            registered = [bool]$script:RdmBrowsers[$offer.browser].Family }
     }
 }
 
@@ -192,23 +240,12 @@ function Remove-BrowserIntegration {
         if (-not $entry.manifestHash) { continue }
         $exists = Test-Path -LiteralPath $entry.manifest -PathType Leaf
         if ($exists -and (Get-FileHash -LiteralPath $entry.manifest).Hash -ne $entry.manifestHash) { continue }
-        $key = Get-HostKey $script:RdlmBrowsers[$entry.browser].Family $RegistryRoot
-        if ((Test-Path -LiteralPath $key) -and (Get-Item -LiteralPath $key).GetValue('') -eq $entry.manifest) {
-            # Remove-ItemProperty rejects the empty name of the actual unnamed registry value.
-            $parent = Get-Item -LiteralPath (Split-Path $key -Parent)
-            $writable = $null
-            try {
-                $writable = $parent.OpenSubKey((Split-Path $key -Leaf), $true)
-                if ($writable.GetValue('') -eq $entry.manifest) { $writable.DeleteValue('', $false) }
-            } finally {
-                if ($writable) { $writable.Dispose() }
-                $parent.Dispose()
-            }
-            $remaining = Get-Item -LiteralPath $key
-            if ($remaining.GetValueNames().Length -eq 0 -and $remaining.SubKeyCount -eq 0) { Remove-Item -LiteralPath $key }
+        foreach ($name in $script:HostName, $script:OldHostName) {
+            Remove-HostRegistration (Get-HostKey $script:RdmBrowsers[$entry.browser].Family $RegistryRoot $name) $entry.manifest
         }
         if ($exists) { Remove-Item -LiteralPath $entry.manifest }
     }
-    $statePath = Join-Path $InstallDir 'browser-integration-state.json'
-    if (Test-Path -LiteralPath $statePath) { Remove-Item -LiteralPath $statePath }
+    foreach ($statePath in @((Get-StatePath $InstallDir), (Join-Path $InstallDir 'browser-integration-state.json'))) {
+        if (Test-Path -LiteralPath $statePath) { Remove-Item -LiteralPath $statePath }
+    }
 }

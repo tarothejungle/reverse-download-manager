@@ -1,5 +1,5 @@
 /* Shared look of every RDM extension page. The colors mirror Palette in
-   crates/rdlm-gui/src/theme.rs so the extension and the app read as one product. */
+   crates/rdm-gui/src/theme.rs so the extension and the app read as one product. */
 @font-face{font-family:Nunito;src:url('fonts/NunitoSans.ttf') format('truetype');font-weight:200 900;font-display:swap}
 :root{color-scheme:light;--canvas:#f7f5f3;--card:#fff;--input:#fff;--hover:#efe9e4;--tint:#ffe9da;--line:#8c7b6b;--rule:#e5ddd6;--muted:#6b5c50;--accent:#fcb07e;--accent-hover:#ffc59e;--accent-active:#e89b62;--on-accent:#2f1c07;--accent-text:#95450a;--danger:#ad1f3a;--ink:#231a13;--focus:#d05806;font:14px/1.5 Nunito,'Segoe UI',sans-serif;background:var(--canvas);color:var(--ink)}
 :root[data-theme=dark]{color-scheme:dark;--canvas:#151210;--card:#1e1a17;--input:#1e1a17;--hover:#2e2722;--tint:#40291a;--line:#938174;--rule:#362e28;--muted:#b5a598;--accent-text:#fcb07e;--danger:#ff9fae;--ink:#f3ece6;--focus:#fcb07e}

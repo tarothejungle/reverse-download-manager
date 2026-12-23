@@ -8,7 +8,7 @@ const path = require('node:path');
 const { once } = require('node:events');
 
 test('Chrome loads extension and reads consented HTTPS cookies on port 2083', { timeout: 30000 }, async () => {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'rdlm-chrome-session-'));
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'rdm-chrome-session-'));
   const extension = path.join(root, 'extension');
   await fs.cp(path.resolve(__dirname, '../browser-extension'), extension, { recursive: true });
   const manifestPath = path.join(extension, 'manifest.json');
@@ -76,7 +76,7 @@ test('Chrome loads extension and reads consented HTTPS cookies on port 2083', { 
     for (const theme of ['light', 'dark']) {
       await cdp('Runtime.evaluate', { expression: `document.documentElement.dataset.theme = '${theme}'` }, popupSession.sessionId);
       const image = await cdp('Page.captureScreenshot', { format: 'png' }, popupSession.sessionId);
-      const output = path.join(os.tmpdir(), 'opencode', `rdlm-popup-b-${theme}.png`);
+      const output = path.join(os.tmpdir(), 'opencode', `rdm-popup-b-${theme}.png`);
       await fs.mkdir(path.dirname(output), { recursive: true });
       await fs.writeFile(output, Buffer.from(image.data, 'base64'));
     }
@@ -173,13 +173,13 @@ test('Chrome loads extension and reads consented HTTPS cookies on port 2083', { 
     assert.ok(value.sent.some(entry => entry.action === 'status' && entry.payload === null), 'status is not an add payload');
     const deliveries = value.sent.filter(entry => ['add', 'addWithFolder'].includes(entry.action));
     assert.equal(deliveries.length, 2, 'only the two explicit add calls may deliver');
-    assert.ok(deliveries.every(entry => entry.host === 'com.rdlm.native_host' && entry.payload?.items?.length === 1));
+    assert.ok(deliveries.every(entry => entry.host === 'com.rdm.native_host' && entry.payload?.items?.length === 1));
     assert.equal(deliveries[0].payload.items[0].headers.Cookie, 'session=CHROME_FIXTURE_ONLY');
     assert.equal(deliveries[0].payload.items[0].headers.Referer,
       'https://panel.example.test:2083/cpsess123456/filemanager');
     assert.deepEqual(deliveries[1].payload.items[0].headers, {});
     assert.equal(value.denied, true);
-    const panelScript = value.scripts.find(script => script.id === 'rdlm-cpanel-download');
+    const panelScript = value.scripts.find(script => script.id === 'rdm-cpanel-download');
     assert.equal(panelScript.world, 'MAIN');
     assert.equal(panelScript.runAt, 'document_start');
     assert.ok(panelScript.matches.includes('https://panel.example.test/*'));
@@ -221,7 +221,7 @@ test('Chrome loads extension and reads consented HTTPS cookies on port 2083', { 
       await new Promise(resolve => setTimeout(resolve, 50));
     }
     await Promise.all(intercepted);
-    assert.ok(approvalUrl.startsWith(`chrome-extension://${id}/confirm.html#`), 'real trusted click and delayed iframe reach RDLM approval');
+    assert.ok(approvalUrl.startsWith(`chrome-extension://${id}/confirm.html#`), 'real trusted click and delayed iframe reach RDM approval');
     assert.equal(downloadRequests, 0, 'no cPanel download request reaches Chrome before approval');
     const sourceState = await cdp('Runtime.evaluate', { expression: 'location.href', returnByValue: true }, tab.sessionId);
     assert.equal(sourceState.result.value, 'https://panel.example.test:2083/cpsess123456/frontend/jupiter/filemanager/index.html');
@@ -308,7 +308,7 @@ test('Chrome loads extension and reads consented HTTPS cookies on port 2083', { 
       if(!driveApproval) await new Promise(resolve=>setTimeout(resolve,50));
     }
     await Promise.all(drivePending);
-    assert.ok(driveApproval,'Drive asynchronous iframe opens RDLM approval');
+    assert.ok(driveApproval,'Drive asynchronous iframe opens RDM approval');
     assert.equal(driveRequests,0,'Drive endpoint must not reach Chrome download or Save As');
     console.log('Chrome Drive: asynchronous iframe opens approval, zero drive.usercontent.google.com requests. Synthetic page.');
     console.log('Chrome runtime: real HttpOnly cookie, path scope, port 2083, Referer fragment stripped, ungranted host blocked. Native API mocked.');

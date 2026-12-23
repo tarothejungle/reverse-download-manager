@@ -1,0 +1,29 @@
+[package]
+name = "rdm-server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Integration layer: loopback HTTP API, single-instance WebSocket RPC, native-messaging host."
+
+[dependencies]
+rdm-core = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+tokio-util = { workspace = true }
+url = { workspace = true }
+sha1 = "0.10"
+base64 = "0.22"
+uuid = { version = "1", features = ["v4"] }
+
+[[bin]]
+name = "rdm-server"
+path = "src/bin/rdm_server.rs"
+
+[[bin]]
+name = "rdm"
+path = "src/bin/rdm.rs"
+
+[[bin]]
+name = "rdm-native-host"
+path = "src/bin/rdm_native_host.rs"

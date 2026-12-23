@@ -1,4 +1,9 @@
-const HOST = 'com.rdlm.native_host';
+const HOST = 'com.rdm.native_host';
+
+// The video a YouTube tab shows, on a watch page or in Shorts.
+function youtubeVideo(url) {
+  return url.pathname === '/watch' ? url.searchParams.get('v') : /^\/shorts\/([\w-]{11})\/?$/.exec(url.pathname)?.[1];
+}
 
 async function send(action, payload) {
   const reply = await chrome.runtime.sendNativeMessage(HOST, {
@@ -13,14 +18,6 @@ async function send(action, payload) {
   return reply.content.payload === undefined ? true : JSON.parse(reply.content.payload);
 }
 
-// Chrome match patterns ignore ports, and a pattern that carries one
-// (`https://host:2083/*`) is stored but matches nothing. The cookies API then
-// answers with an empty list even though the cookie exists. Always hand Chrome
-// a port-less host pattern.
-function hostPattern(link) {
-  const url = new URL(link);
-  return `${url.protocol}//${url.hostname}/*`;
-}
 function preSendError(message) {
   const error = new Error(message);
   error.preSend = true;
@@ -70,17 +67,17 @@ async function add(link, useSession = false, suggestedName, conflictPolicy = 're
 chrome.runtime.onInstalled.addListener(details => {
   initializeCaptureSettings(details).catch(() => {});
   chrome.contextMenus.removeAll(() => {
-    chrome.contextMenus.create({ id: 'rdlm-video', title: 'Pilih kualitas video di RDM', contexts: ['page', 'video', 'link'], documentUrlPatterns: ['https://*/*', 'http://*/*'] });
+    chrome.contextMenus.create({ id: 'rdm-video', title: 'Pilih kualitas video di RDM', contexts: ['page', 'video', 'link'], documentUrlPatterns: ['https://*/*', 'http://*/*'] });
     chrome.contextMenus.create({
-    id: 'rdlm-add', title: 'Unduh tautan dengan RDM', contexts: ['link'], targetUrlPatterns: ['http://*/*', 'https://*/*']
+    id: 'rdm-add', title: 'Unduh tautan dengan RDM', contexts: ['link'], targetUrlPatterns: ['http://*/*', 'https://*/*']
     });
   });
 });
 async function approveContextLink(info, tab) {
-  if (!['rdlm-add', 'rdlm-video'].includes(info.menuItemId)) return;
+  if (!['rdm-add', 'rdm-video'].includes(info.menuItemId)) return;
   try {
     if (tab?.incognito) throw new Error('Unduhan dari mode incognito tidak didukung.');
-    if (info.menuItemId === 'rdlm-video') {
+    if (info.menuItemId === 'rdm-video') {
       const url = new URL(info.linkUrl || info.pageUrl);
       if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw new Error('URL video tidak valid.');
       url.hash = '';
@@ -103,7 +100,7 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (['videoChoices', 'queueVideo'].includes(message.action)) {
     if (!sender.tab || sender.tab.incognito || sender.frameId !== 0 || !sender.url?.startsWith('https://www.youtube.com/')) return;
     const url = new URL(sender.tab.url || sender.url);
-    if (url.origin !== 'https://www.youtube.com' || url.pathname !== '/watch' || url.searchParams.get('v') !== message.payload?.video) {
+    if (url.origin !== 'https://www.youtube.com' || !youtubeVideo(url) || youtubeVideo(url) !== message.payload?.video) {
       respond({error:'navigation'});
       return;
     }
@@ -111,7 +108,7 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
     return true;
   }
   const page = sender.url?.split(/[?#]/)[0];
-  const extensionPage = [chrome.runtime.getURL('popup.html'), chrome.runtime.getURL('confirm.html')].includes(page);
+  const extensionPage = ['popup.html', 'confirm.html', 'links.html'].some(name => chrome.runtime.getURL(name) === page);
   if (message.action?.startsWith('attachment:')) {
     attachmentCaptureMessage(message, sender).then(respond).catch(error => respond({ ok: false, error: error.message }));
     return true;
@@ -121,15 +118,19 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
     return true;
   }
   if (['status', 'chooseFolder'].includes(message.action)) {
-    if (!extensionPage || (message.action === 'chooseFolder' && page !== chrome.runtime.getURL('confirm.html'))) {
+    if (!extensionPage || (message.action === 'chooseFolder' && page === chrome.runtime.getURL('popup.html'))) {
       respond({ ok: false, error: 'Halaman ekstensi diperlukan.' });
       return;
     }
-    const wake = message.action === 'status' && message.wake === true && page === chrome.runtime.getURL('popup.html');
+    const wake = message.action === 'status' && message.wake === true && page !== chrome.runtime.getURL('confirm.html');
     send(wake ? 'connect' : message.action, null).then(data => {
       if (message.action === 'status' && (data?.connected !== true || typeof data.defaultFolder !== 'string')) throw new Error('Perbarui aplikasi RDM untuk memeriksa koneksi.');
       respond({ ok: true, ...data });
     }).catch(error => respond({ ok: false, error: error.message }));
+    return true;
+  }
+  if (message.action?.startsWith('links:')) {
+    linkBatchMessage(message, sender).then(respond).catch(error => respond({ ok: false, error: error.message }));
     return true;
   }
   if (message.action?.startsWith('early:')) {
@@ -161,3 +162,4 @@ importScripts('attachment-capture.js');
 importScripts('capture-settings.js');
 importScripts('capture.js');
 importScripts('early-capture.js');
+importScripts('link-batch.js');

@@ -13,7 +13,7 @@ test('media panel deduplicates, updates and opens approval only on trusted selec
       attachShadow(){root=element();root.host=this;return root},remove(){this.isConnected=false},
       replaceChildren(){this.children=[]},addEventListener(){},setAttribute(){}};
   }
-  const context = vm.createContext({URL,location:{hostname:'example.test'},setTimeout:setImmediate,
+  const context = vm.createContext({URL,location:{hostname:'example.test'},setTimeout:setImmediate,clearTimeout:clearImmediate,
     PerformanceObserver:class {constructor(fn){resources=names=>fn({getEntries:()=>names.map(name=>typeof name === 'string' ? {name,initiatorType:'fetch'} : name)})} observe(){} disconnect(){}},
     MutationObserver:class {constructor(fn){update=()=>fn([{target:{matches:()=>true}}])} observe(){} disconnect(){}},
     document:{documentElement:element(),createElement:element,querySelectorAll:()=>items,addEventListener(){},removeEventListener(){}},
@@ -57,7 +57,20 @@ test('media panel deduplicates, updates and opens approval only on trusted selec
   assert.equal(panel.children.length,1);
   items[0].mediaKeys={}; update(); await flush();
   assert.equal(root.host.isConnected,false);
-  items[0]={src:'https://example.test/new.mp4'};
+  context.rdmPageLinks=()=>[{url:'https://example.test/a.zip'},{url:'https://example.test/b.zip'}];
+  for (const again of [false,true]) {
+    if (again) context.rdmMedia(false);
+    bar.children[0].textContent='';
+    context.rdmMedia(true); update(); await flush();
+    assert.equal(bar.children[0].textContent,'↓ 2 file di halaman');
+  }
+  bar.children[0].onclick({isTrusted:true}); await flush();
+  assert.equal(sent.at(-1).action,'links:open');
+  assert.equal(sent.at(-1).items.length,2);
+  items[0]={src:'https://example.test/new.mp4'}; update(); await flush();
+  assert.equal(panel.children.length,2);
+  assert.match(panel.children[1].textContent,/^Pilih dari 2 file/);
+  context.rdmPageLinks=undefined;
   context.rdmMedia(false);
   assert.equal(root.host.isConnected,false);
   context.rdmMedia(true); await flush();

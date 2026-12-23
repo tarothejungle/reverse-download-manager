@@ -1,5 +1,5 @@
-// One flow: real Chrome extension -> real native host EXE -> real RDLM server -> file.
-// Uses a per-run HKCU QA host name, removed in cleanup. Does not touch com.rdlm.native_host.
+// One flow: real Chrome extension -> real native host EXE -> real RDM server -> file.
+// Uses a per-run HKCU QA host name, removed in cleanup. Does not touch com.rdm.native_host.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { spawn, execFileSync } = require('node:child_process');
@@ -10,8 +10,8 @@ const os = require('node:os');
 const path = require('node:path');
 const { once } = require('node:events');
 
-const bin = process.env.RDLM_QA_BIN
-  ? path.resolve(process.env.RDLM_QA_BIN)
+const bin = process.env.RDM_QA_BIN
+  ? path.resolve(process.env.RDM_QA_BIN)
   : path.resolve(__dirname, '../target/debug');
 const chromePath = 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -59,10 +59,10 @@ function cdpClient(streams) {
 }
 
 test('Chrome extension, native host and engine deliver one archive end to end', { timeout: 120000 }, async () => {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'rdlm-chrome-native-'));
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'rdm-chrome-native-'));
   const configDir = path.join(root, 'config');
   const extension = path.join(root, 'extension');
-  const hostName = `com.rdlm.native_host.qa${crypto.randomBytes(4).toString('hex')}`;
+  const hostName = `com.rdm.native_host.qa${crypto.randomBytes(4).toString('hex')}`;
   const registryKey = `HKCU\\Software\\Google\\Chrome\\NativeMessagingHosts\\${hostName}`;
   const { publicKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
   const der = publicKey.export({ type: 'spki', format: 'der' });
@@ -80,14 +80,25 @@ test('Chrome extension, native host and engine deliver one archive end to end', 
     await fs.cp(path.resolve(__dirname, '../browser-extension'), extension, { recursive: true });
     const backgroundPath = path.join(extension, 'background.js');
     const background = await fs.readFile(backgroundPath, 'utf8');
-    await fs.writeFile(backgroundPath, background.replace("'com.rdlm.native_host'", `'${hostName}'`));
+    await fs.writeFile(backgroundPath, background.replace("'com.rdm.native_host'", `'${hostName}'`));
     const manifestPath = path.join(extension, 'manifest.json');
     const manifest = JSON.parse(await fs.readFile(manifestPath, 'utf8'));
     manifest.key = der.toString('base64');
+    // Headless Chrome cannot show permission prompts, so the loopback grant is given up front.
+    manifest.host_permissions.push('http://127.0.0.1/*');
+    manifest.permissions.push('cookies');
+    manifest.optional_permissions = [];
     await fs.writeFile(manifestPath, JSON.stringify(manifest));
 
     // Loopback fixture: 206 probe plus a full body, server-side archive name.
     fixture = http.createServer((req, res) => {
+      const { pathname } = new URL(req.url, 'http://127.0.0.1');
+      if (pathname === '/files') {
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        return res.end('<!doctype html><title>Rilis</title><h1>Rilis</h1><a href="/satu.zip">Satu</a> <a href="/dua.zip">Dua</a> <a href="/tiga.pdf">Tiga</a> ' +
+          '<a href="magnet:?xt=urn:btih:0123456789012345678901234567890123456789&dn=Contoh">Magnet</a> <a href="/about">Tentang</a>');
+      }
+      const name = /^\/\w+\.(?:zip|pdf)$/.test(pathname) ? pathname.slice(1) : 'app.zip';
       let start = 0, end = bytes.length - 1;
       if (req.headers.range) {
         const match = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range);
@@ -97,7 +108,7 @@ test('Chrome extension, native host and engine deliver one archive end to end', 
       res.writeHead(req.headers.range ? 206 : 200, {
         'Content-Type': 'application/zip',
         'Accept-Ranges': 'bytes',
-        'Content-Disposition': 'attachment; filename="app.zip"',
+        'Content-Disposition': `attachment; filename="${name}"`,
         'Content-Length': end - start + 1,
         ...(req.headers.range ? { 'Content-Range': `bytes ${start}-${end}/${bytes.length}` } : {}),
       });
@@ -107,8 +118,8 @@ test('Chrome extension, native host and engine deliver one archive end to end', 
     await once(fixture, 'listening');
     const link = `http://127.0.0.1:${fixture.address().port}/cpsess123456/download?skipfile=1&file=app.zip`;
 
-    const env = { ...process.env, RDLM_CONFIG_DIR: configDir, RDLM_NO_WAKE: '1' };
-    server = spawn(path.join(bin, 'rdlm-server.exe'), [], { env, windowsHide: true, stdio: 'ignore' });
+    const env = { ...process.env, RDM_CONFIG_DIR: configDir, RDM_NO_WAKE: '1' };
+    server = spawn(path.join(bin, 'rdm-server.exe'), [], { env, windowsHide: true, stdio: 'ignore' });
     serverExited = once(server, 'close');
     await waitFor(async () => {
       try { await fs.access(path.join(configDir, 'app.port')); return true; } catch { return false; }
@@ -117,8 +128,8 @@ test('Chrome extension, native host and engine deliver one archive end to end', 
     const hostManifest = path.join(root, 'native-host.json');
     await fs.writeFile(hostManifest, JSON.stringify({
       name: hostName,
-      description: 'RDLM QA native host',
-      path: path.join(bin, 'rdlm-native-host.exe'),
+      description: 'RDM QA native host',
+      path: path.join(bin, 'rdm-native-host.exe'),
       type: 'stdio',
       allowed_origins: [`chrome-extension://${extensionId}/`],
     }));
@@ -170,6 +181,53 @@ test('Chrome extension, native host and engine deliver one archive end to end', 
     });
     assert.equal((await fs.readFile(output)).length, bytes.length);
     console.log('Chrome -> native host -> engine: 262144 bytes matched at Downloads/app.zip with server-provided name.');
+
+    // Floating button -> link list -> two chosen files, with real mouse input.
+    const open = async (target) => {
+      const { sessionId } = await cdp('Target.attachToTarget', { targetId: target, flatten: true });
+      return {
+        sessionId,
+        async eval(expression) {
+          const reply = await cdp('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, sessionId);
+          assert.equal(reply.exceptionDetails, undefined, JSON.stringify(reply.exceptionDetails));
+          return reply.result.value;
+        },
+        async click(x, y) {
+          for (const type of ['mousePressed', 'mouseReleased']) await cdp('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 }, sessionId);
+        },
+      };
+    };
+    const { targetId } = await cdp('Target.createTarget', { url: `http://127.0.0.1:${fixture.address().port}/files` });
+    const page = await open(targetId);
+    const host = `[...(document.documentElement?.children || [])].find(node => node.localName === 'div')`;
+    await waitFor(() => page.eval(`!!${host}`), 'floating button for page links');
+    const box = await page.eval(`(() => { const r = ${host}.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width }; })()`);
+    await page.click(box.x + 40, box.y + 18);
+    let chooserTarget;
+    await waitFor(async () => {
+      const { targetInfos } = await cdp('Target.getTargets');
+      return chooserTarget = targetInfos.find(t => t.url.startsWith(`chrome-extension://${extensionId}/links.html#`));
+    }, 'link list window');
+    const chooser = await open(chooserTarget.targetId);
+    await waitFor(() => chooser.eval(`document.querySelectorAll('#list li').length === 4`), 'links listed');
+    assert.equal(await chooser.eval(`document.querySelectorAll('#list input:checked').length`), 0, 'nothing is chosen for the user');
+    assert.equal(await chooser.eval(`document.querySelector('#download').disabled`), true);
+    const clickOn = async selector => {
+      const spot = await chooser.eval(`(() => { const node = document.querySelector(${JSON.stringify(selector)}); node.scrollIntoView({ block: 'center' }); const r = node.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+      await chooser.click(spot.x, spot.y);
+    };
+    await clickOn('#list li:nth-child(1) input');
+    await clickOn('#list li:nth-child(3) input');
+    assert.equal(await chooser.eval(`document.querySelector('#download').textContent`), 'Unduh 2 file');
+    await clickOn('#download');
+    await waitFor(() => chooser.eval(`document.querySelector('#status').textContent === '2 file masuk ke RDM.'`), 'both links accepted')
+      .catch(async error => { throw Error(`${error.message}: ${await chooser.eval(`document.querySelector('#status').textContent`)}`); });
+    for (const name of ['satu.zip', 'tiga.pdf']) {
+      await waitFor(async () => {
+        try { return (await fs.readFile(path.join(configDir, 'Downloads', name))).equals(bytes); } catch { return false; }
+      }, `${name} written by engine`);
+    }
+    assert.ok(!(await fs.readdir(path.join(configDir, 'Downloads'))).includes('dua.zip'), 'an unchosen link stays on the page');
   } finally {
     if (chrome) { chrome.kill(); if (chromeExited) await chromeExited.catch(() => {}); }
     try { execFileSync('reg.exe', ['DELETE', registryKey, '/f'], { stdio: 'ignore' }); } catch {}

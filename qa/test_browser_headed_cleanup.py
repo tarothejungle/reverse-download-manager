@@ -36,7 +36,7 @@ class HeadedCleanupTests(unittest.TestCase):
         self.assertEqual(order, ["app", "browser", "driver"])
 
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory(prefix="rdlm-cleanup-test-", dir=headed.shared.TEMP)
+        self.temp = tempfile.TemporaryDirectory(prefix="rdm-cleanup-test-", dir=headed.shared.TEMP)
         self.addCleanup(self.temp.cleanup)
         self.run = Path(self.temp.name)
         self.config = self.run / "config"
@@ -51,8 +51,8 @@ class HeadedCleanupTests(unittest.TestCase):
     def cleanup(self):
         with redirect_stdout(io.StringIO()):
             headed.cleanup_run(self.report, self.run, self.context, True,
-                r"Software\RDLM\IsolatedTestOnly", self.driver, self.config,
-                self.run / "bin", {"RDLM_CONFIG_DIR": str(self.config)}, self.server)
+                r"Software\RDM\IsolatedTestOnly", self.driver, self.config,
+                self.run / "bin", {"RDM_CONFIG_DIR": str(self.config)}, self.server)
         saved = json.loads((self.run / "report.json").read_text(encoding="utf-8"))
         self.assertEqual(saved, self.report)
         self.assertEqual(saved["checks"], ["verified before cleanup"])
@@ -122,15 +122,15 @@ class HeadedCleanupTests(unittest.TestCase):
         self.assertEqual(saved["status"], "passed")
         self.assertTrue(saved["isolated_app_stopped"])
         args, kwargs = self.command.call_args
-        self.assertEqual(args[0], [str(self.run / "bin/rdlm.exe"), "exit"])
-        self.assertEqual(kwargs["env"]["RDLM_CONFIG_DIR"], str(self.config))
+        self.assertEqual(args[0], [str(self.run / "bin/rdm.exe"), "exit"])
+        self.assertEqual(kwargs["env"]["RDM_CONFIG_DIR"], str(self.config))
 
     def test_report_write_failure_is_visible_on_stdout(self):
         with patch.object(Path, "write_text", side_effect=PermissionError("report write denied")):
             output = io.StringIO()
             with redirect_stdout(output):
                 headed.cleanup_run(self.report, self.run, self.context, True,
-                    r"Software\RDLM\IsolatedTestOnly", self.driver, self.config,
+                    r"Software\RDM\IsolatedTestOnly", self.driver, self.config,
                     self.run / "bin", {}, self.server)
         saved = json.loads(output.getvalue())
         self.assertEqual(saved["status"], "failed")

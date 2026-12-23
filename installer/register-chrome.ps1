@@ -8,7 +8,7 @@ try {
         Install-BrowserIntegration -InstallDir $InstallDir -Browsers @('chrome') -ManualChromeId $id | Out-Null
         return
     }
-    Write-Host 'Chrome: buka chrome://extensions, aktifkan Mode developer, dan muat folder browser-extension di folder RDM.'
+    Write-Host 'Chrome: buka chrome://extensions, aktifkan Mode developer, dan muat folder Ekstensi Browser\Chrome di folder RDM.'
     Write-Host 'Masukkan ID ekstensi dari Chrome, bukan kunci API RDM.'
     if (-not $ExtensionId) { $ExtensionId = Read-Host 'ID ekstensi RDM (32 huruf a-p)' }
     if ($ExtensionId -cnotmatch '^[a-p]{32}$') { throw 'ID ekstensi tidak valid. Registrasi tidak diubah.' }

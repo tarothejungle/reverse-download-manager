@@ -101,7 +101,19 @@
     panel.hidden = !open;
     toggle.setAttribute('aria-expanded', String(open));
   }
-  const toggle = button(bar, '', () => expand(panel.hidden));
+  let links = [], linkTimer;
+  const linkLabel = () => `${links.length} file di halaman`;
+  async function chooseLinks(b) {
+    b.disabled = true;
+    try {
+      const reply = await chrome.runtime.sendMessage({action:'links:open',items:globalThis.rdmPageLinks()});
+      if (!reply?.ok) throw Error();
+      b.textContent = b === toggle ? `↓ ${linkLabel()}` : `Pilih dari ${linkLabel()}…`;
+      if (b !== toggle) expand(false);
+    } catch { b.textContent = `Coba lagi · ${linkLabel()}`; }
+    finally { b.disabled = false; }
+  }
+  const toggle = button(bar, '', b => previous.size ? expand(panel.hidden) : chooseLinks(b));
   expand(false);
   let enabled = false, dismissed = false, timer, previous = new Map();
   function report(items) {
@@ -126,7 +138,7 @@
       schedule();
     });
   }
-  button(bar, '×', () => { dismissed = true; globalThis.rdmMedia(false); }).setAttribute('aria-label','Tutup deteksi media sampai halaman dimuat ulang');
+  button(bar, '×', () => { dismissed = true; globalThis.rdmMedia(false); }).setAttribute('aria-label','Sembunyikan RDM sampai halaman dimuat ulang');
   root.addEventListener('keydown', e => {
     if (e.key === 'Escape') { expand(false); toggle.focus(); e.stopPropagation(); }
   });
@@ -139,12 +151,17 @@
       previous = items;
       return;
     }
-    if (!items.size) { host.remove(); expand(false); previous.clear(); panel.replaceChildren(); return; }
+    const linksBefore = links.length;
+    links = globalThis.rdmPageLinks?.() || [];
+    if (!items.size && !links.length) { host.remove(); expand(false); previous.clear(); panel.replaceChildren(); return; }
     if (!host.isConnected) document.documentElement.append(host);
-    if (items.size === previous.size && [...items].every(([url,label]) => previous.get(url) === label)) return;
+    if (links.length === linksBefore && items.size === previous.size && [...items].every(([url,label]) => previous.get(url) === label)) return;
     previous = items;
-    toggle.textContent = `↓ Unduh dengan RDM (${items.size})`;
+    toggle.textContent = items.size ? `↓ Unduh dengan RDM (${items.size})` : `↓ ${linkLabel()}`;
     panel.replaceChildren();
+    if (!items.size) expand(false);
+    // Without media the button opens a window, so it has no panel to expand.
+    toggle.ariaExpanded = items.size ? String(!panel.hidden) : null;
     const ranked = [...items].sort(([,a],[,b]) => Number(b.startsWith('Diputar · ')) - Number(a.startsWith('Diputar · ')));
     for (const [url,label] of ranked) button(panel, label, async b => {
       if (!sources().has(url)) return refresh();
@@ -156,6 +173,7 @@
       } catch { b.textContent = `Coba lagi · ${label}`; }
       finally { b.disabled = false; }
     });
+    if (items.size && links.length) button(panel, `Pilih dari ${linkLabel()}…`, chooseLinks);
   }
   function schedule(event) {
     if (event?.type === 'encrypted') protectedMedia.add(event.target);
@@ -163,6 +181,8 @@
   }
   const selector = 'video,audio,source';
   const observer = new MutationObserver(records => {
+    // Links change far more often than players, so recount them at most once a second.
+    if (!child && !linkTimer && records.some(r => r.type === 'childList')) linkTimer = setTimeout(() => { linkTimer = null; schedule(); }, 1000);
     for (const r of records) {
       if (r.target.matches?.(selector)) return schedule();
       if (r.type === 'childList' && [...r.addedNodes,...r.removedNodes].some(n => n.matches?.(selector) || n.querySelector?.(selector))) return schedule();
@@ -187,6 +207,9 @@
       host.remove();
       panel.replaceChildren();
       previous.clear();
+      clearTimeout(linkTimer);
+      linkTimer = null;
+      links = [];
       expand(false);
     }
   };

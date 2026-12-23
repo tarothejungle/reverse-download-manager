@@ -1,0 +1,30 @@
+EKSTENSI RDM
+
+Pilih folder sesuai nama browser:
+
+  Chrome    untuk Google Chrome
+  Edge      untuk Microsoft Edge
+  Brave     untuk Brave
+  Firefox   untuk Mozilla Firefox
+
+CHROME, EDGE, DAN BRAVE
+1. Buka halaman ekstensi: chrome://extensions, edge://extensions, atau brave://extensions.
+2. Aktifkan Mode pengembang (Developer mode).
+3. Klik Muat yang belum dibuka (Load unpacked).
+4. Pilih folder yang namanya sama dengan browser itu.
+
+FIREFOX
+1. Buka about:debugging#/runtime/this-firefox.
+2. Klik Muat Add-on Sementara (Load Temporary Add-on).
+3. Pilih file manifest.json di folder Firefox.
+Firefox melepas add-on sementara saat ditutup, jadi ulangi setelah membukanya lagi.
+
+JANGAN PINDAHKAN ATAU HAPUS folder yang sedang dipakai browser.
+
+KALAU SEBELUMNYA MEMAKAI RDM VERSI LAMA
+Muat ulang ekstensi RDM di halaman ekstensi browser, atau tutup lalu buka lagi
+browsernya. Tanpa itu, ekstensi belum tersambung ke aplikasi versi baru.
+
+Folder browser-extension dan firefox-extension tetap ada supaya ekstensi yang
+sudah terpasang tidak putus. Setelah memasang ulang ekstensi dari folder baru,
+kedua folder lama itu boleh dihapus.

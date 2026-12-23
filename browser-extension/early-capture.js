@@ -13,16 +13,23 @@ async function openLinkApproval(link, suggestedName, referrer, media = false) {
   return { ok: true, opened: true };
 }
 
+// The page a content script speaks for, only while capture is allowed there.
+async function captureSource(sender) {
+  const source = new URL(sender.url);
+  if (!sender.tab || sender.tab.incognito || sender.frameId !== 0 || !['http:', 'https:'].includes(source.protocol) ||
+      source.username || source.password ||
+      !await chrome.permissions.contains({ permissions: ['scripting'], origins: [hostPattern(source)] })) {
+    throw new Error('Sumber penangkapan tidak diizinkan.');
+  }
+  if (!await captureAllowed(source.href)) throw new Error('Penangkap sumber nonaktif atau izin belum diberikan.');
+  return source;
+}
+
 async function earlyCaptureMessage(message, sender) {
   if (message.action === 'early:open') {
-    const source = new URL(sender.url);
     const url = new URL(message.url);
-    if (!sender.tab || sender.tab.incognito || sender.frameId !== 0 || !['http:', 'https:'].includes(source.protocol) ||
-        !['http:', 'https:'].includes(url.protocol) || source.username || source.password || url.username || url.password ||
-        !await chrome.permissions.contains({ permissions: ['scripting'], origins: [hostPattern(source)] })) {
-      throw new Error('Sumber penangkapan tidak diizinkan.');
-    }
-    if (!await captureAllowed(source.href)) throw new Error('Penangkap sumber nonaktif atau izin belum diberikan.');
+    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw new Error('Sumber penangkapan tidak diizinkan.');
+    const source = await captureSource(sender);
     if (message.media === true) {
       const player = message.player ? new URL(message.player) : source;
       if (!['https:', 'http:'].includes(player.protocol) || player.username || player.password ||

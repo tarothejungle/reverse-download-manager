@@ -13,7 +13,7 @@ function setup(granted = true) {
     CAPTURE_ORIGINS: ['http://*/*', 'https://*/*'], captureAllowed: async () => granted,
     updateCapture(id, work) { const next = (locks.get(id) || Promise.resolve()).catch(()=>{}).then(work); locks.set(id,next); return next; },
     self: { addEventListener(name,fn) {listeners[name]=fn;} },
-    chrome: { runtime: { getURL: path => 'chrome-extension://rdlm/' + path },
+    chrome: { runtime: { getURL: path => 'chrome-extension://rdm/' + path },
       storage:{session:area(session),local:area(local)},
       alarms:{async create(){},onAlarm:{addListener(fn){listeners.alarm=fn;}}},
       webRequest:{onBeforeRedirect:{addListener(fn){listeners.redirect=fn;}}},
@@ -35,12 +35,12 @@ function setup(granted = true) {
     return updates.at(-1);
   }, async redirect(values={}) {
     context.details={requestId:'request-1',tabId:4,frameId:0,type:'main_frame',method:'GET',url:'https://files.test/opaque?part=local%26only',...values};
-    context.details.redirectUrl=values.redirectUrl || 'chrome-extension://rdlm/attachment-bridge.html#'+context.details.url;
+    context.details.redirectUrl=values.redirectUrl || 'chrome-extension://rdm/attachment-bridge.html#'+context.details.url;
     await vm.runInContext('captureAttachmentRedirect(details)',context);
     return Object.values(session).find(v=>v.infoTabId);
   }, async message(entry,action='prepare',sender) {
     context.message={action:'attachment:'+action,token:entry.token};
-    context.sender=sender || {url:'chrome-extension://rdlm/attachment.html#'+entry.token,tab:{id:entry.infoTabId},frameId:0};
+    context.sender=sender || {url:'chrome-extension://rdm/attachment.html#'+entry.token,tab:{id:entry.infoTabId},frameId:0};
     return vm.runInContext('attachmentCaptureMessage(message,sender)',context);
   } };
 }
@@ -60,17 +60,17 @@ test('attachment rule limits capture to GET main-frame attachments and excludes 
   assert.deepEqual(rule.condition.requestMethods, ['get']);
   assert.deepEqual(rule.condition.excludedInitiatorDomains, ['private.test']);
   assert.deepEqual(rule.condition.excludedRequestDomains, ['private.test']);
-  assert.equal(rule.action.redirect.regexSubstitution, 'chrome-extension://rdlm/attachment-bridge.html#\\0');
+  assert.equal(rule.action.redirect.regexSubstitution, 'chrome-extension://rdm/attachment-bridge.html#\\0');
 });
 test('bridge holds only its own GET navigation with 204 and explicit HTML MIME', async () => {
   const h=setup(); let response;
-  h.listeners.fetch({request:{url:'chrome-extension://rdlm/attachment-bridge.html#https://files.test/opaque',method:'GET',mode:'navigate'},respondWith(value){response=value;}});
+  h.listeners.fetch({request:{url:'chrome-extension://rdm/attachment-bridge.html#https://files.test/opaque',method:'GET',mode:'navigate'},respondWith(value){response=value;}});
   const reply=await response;
   assert.equal(reply.status,204);assert.equal(reply.headers.get('content-type'),'text/html; charset=utf-8');
   for(const request of [{url:'https://site.test/attachment-bridge.html',method:'GET',mode:'navigate'},
-    {url:'chrome-extension://rdlm/attachment.html',method:'GET',mode:'navigate'},
-    {url:'chrome-extension://rdlm/attachment-bridge.html',method:'POST',mode:'navigate'},
-    {url:'chrome-extension://rdlm/attachment-bridge.html',method:'GET',mode:'cors'}]) {
+    {url:'chrome-extension://rdm/attachment.html',method:'GET',mode:'navigate'},
+    {url:'chrome-extension://rdm/attachment-bridge.html',method:'POST',mode:'navigate'},
+    {url:'chrome-extension://rdm/attachment-bridge.html',method:'GET',mode:'cors'}]) {
     h.listeners.fetch({request,respondWith(){assert.fail('unrelated fetch intercepted');}});
   }
 });
@@ -78,7 +78,7 @@ test('redirect creates separate information tab and authoritative approval witho
   const h=setup(),entry=await h.redirect();
   assert.equal(entry.returnTabId,4);assert.equal(entry.windowId,2);
   assert.equal(h.tabs.get(4).url,'https://site.test/source');
-  assert.equal(h.calls[0].create.url,'chrome-extension://rdlm/attachment.html#'+entry.token);
+  assert.equal(h.calls[0].create.url,'chrome-extension://rdm/attachment.html#'+entry.token);
   assert.equal(h.calls[0].create.openerTabId,4);
   assert.equal(h.local['early:'+entry.token].item.url,'https://files.test/opaque?part=local%26only');
   assert.equal(h.local['early:'+entry.token].item.referrer,'https://site.test/source');
@@ -116,9 +116,9 @@ test('duplicate event, repeated prepare and concurrent requests keep one popup p
 test('information messages require matching tab, token, frame and permission',async()=>{
   const h=setup(),entry=await h.redirect();
   for(const sender of [{url:'https://site.test/',tab:{id:entry.infoTabId},frameId:0},
-    {url:'chrome-extension://rdlm/attachment.html#'+entry.token,tab:{id:entry.infoTabId},frameId:1},
-    {url:'chrome-extension://rdlm/attachment.html#'+entry.token,tab:{id:99},frameId:0},
-    {url:'chrome-extension://rdlm/attachment.html#'+entry.token,tab:{id:entry.infoTabId,incognito:true},frameId:0}]) await assert.rejects(h.message(entry,'prepare',sender));
+    {url:'chrome-extension://rdm/attachment.html#'+entry.token,tab:{id:entry.infoTabId},frameId:1},
+    {url:'chrome-extension://rdm/attachment.html#'+entry.token,tab:{id:99},frameId:0},
+    {url:'chrome-extension://rdm/attachment.html#'+entry.token,tab:{id:entry.infoTabId,incognito:true},frameId:0}]) await assert.rejects(h.message(entry,'prepare',sender));
   h.context.captureAllowed=async()=>false;await assert.rejects(h.message(entry));
 });
 test('accepted cleanup closes the information tab and selects the source without raising Chrome',async()=>{
@@ -150,7 +150,7 @@ test('native acknowledgment is the cleanup boundary and repeated accept never se
   const h=setup(),entry=await h.redirect();let acknowledge, sends=0;
   h.context.add=async()=>{sends++;await new Promise(resolve=>{acknowledge=resolve;});};
   vm.runInContext(fs.readFileSync(__dirname+'/early-capture.js','utf8'),h.context);
-  h.context.token=entry.token;h.context.sender={url:'chrome-extension://rdlm/confirm.html#token='+entry.token+'&attachment=1'};
+  h.context.token=entry.token;h.context.sender={url:'chrome-extension://rdm/confirm.html#token='+entry.token+'&attachment=1'};
   const pending=vm.runInContext("earlyCaptureMessage({action:'early:accept',token},sender)",h.context);
   while(!acknowledge) await new Promise(resolve=>setImmediate(resolve));
   assert.equal(h.local['early:'+entry.token].phase,'sending');assert.ok(h.tabs.has(entry.infoTabId));
@@ -164,7 +164,7 @@ test('pre-send errors keep source and information open; uncertain failure blocks
     const h=setup(),entry=await h.redirect();let sends=0;
     h.context.add=async()=>{sends++;throw Object.assign(Error('synthetic failure'),{preSend});};
     vm.runInContext(fs.readFileSync(__dirname+'/early-capture.js','utf8'),h.context);
-    h.context.token=entry.token;h.context.sender={url:'chrome-extension://rdlm/confirm.html#token='+entry.token+'&attachment=1'};
+    h.context.token=entry.token;h.context.sender={url:'chrome-extension://rdm/confirm.html#token='+entry.token+'&attachment=1'};
     await assert.rejects(vm.runInContext("earlyCaptureMessage({action:'early:accept',token},sender)",h.context));
     assert.equal(h.local['early:'+entry.token].phase,preSend?'approval':'uncertain');
     assert.ok(h.tabs.has(4)&&h.tabs.has(entry.infoTabId));

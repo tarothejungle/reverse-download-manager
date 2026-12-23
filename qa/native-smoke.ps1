@@ -12,7 +12,7 @@ Add-Type -AssemblyName System.Drawing
 Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
-public static class RdlmSmokeNative {
+public static class RdmSmokeNative {
     [DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
     [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr hwnd, IntPtr dc, uint flags);
@@ -30,22 +30,22 @@ public static class RdlmSmokeNative {
 }
 '@
 
-[RdlmSmokeNative]::SetThreadDpiAwarenessContext([IntPtr](-4)) | Out-Null
+[RdmSmokeNative]::SetThreadDpiAwarenessContext([IntPtr](-4)) | Out-Null
 if (Test-Path $ArtifactDir) { throw 'Use a new artifact directory to preserve previous QA evidence.' }
 New-Item -ItemType Directory -Path $ArtifactDir | Out-Null
 $ArtifactDir = (Resolve-Path $ArtifactDir).Path
 $config = Join-Path $ArtifactDir 'config'
 New-Item -ItemType Directory -Path $config | Out-Null
 '{"apiEnabled":false,"port":15152}' | Set-Content (Join-Path $config 'settings.json')
-$oldConfig = $env:RDLM_CONFIG_DIR
-$env:RDLM_CONFIG_DIR = $config
+$oldConfig = $env:RDM_CONFIG_DIR
+$env:RDM_CONFIG_DIR = $config
 $script:results = [System.Collections.Generic.List[object]]::new()
 $process = $null
 $fixtureProcess = $null
 $script:qaWindow = [IntPtr]::Zero
 
 function Assert-QaForeground {
-    if ([RdlmSmokeNative]::GetForegroundWindow() -ne $script:qaWindow) {
+    if ([RdmSmokeNative]::GetForegroundWindow() -ne $script:qaWindow) {
         throw 'Isolated QA window lost foreground. Stopping desktop input.'
     }
 }
@@ -101,7 +101,7 @@ function Set-ControlValue([string]$Name, [string]$Value) {
                 } "focus $Name"
                 foreach ($character in $Value.ToCharArray()) {
                     Assert-QaForeground
-                    [RdlmSmokeNative]::PostMessage($process.MainWindowHandle, 0x102, [IntPtr][int]$character, [IntPtr]1) | Out-Null
+                    [RdmSmokeNative]::PostMessage($process.MainWindowHandle, 0x102, [IntPtr][int]$character, [IntPtr]1) | Out-Null
                 }
             }
             Wait-For { $valuePattern.Current.Value -eq $Value } "entered value for $Name"
@@ -113,13 +113,13 @@ function Set-ControlValue([string]$Name, [string]$Value) {
 
 function Save-Capture([string]$Name) {
     Assert-QaForeground
-    $rect = [RdlmSmokeNative+RECT]::new()
-    if (![RdlmSmokeNative]::GetWindowRect($process.MainWindowHandle, [ref]$rect)) { throw 'GetWindowRect failed' }
+    $rect = [RdmSmokeNative+RECT]::new()
+    if (![RdmSmokeNative]::GetWindowRect($process.MainWindowHandle, [ref]$rect)) { throw 'GetWindowRect failed' }
     $bitmap = [System.Drawing.Bitmap]::new($rect.Right - $rect.Left, $rect.Bottom - $rect.Top)
     $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
     $dc = $graphics.GetHdc()
     try {
-        if (![RdlmSmokeNative]::PrintWindow($process.MainWindowHandle, $dc, 2)) { throw 'PrintWindow failed' }
+        if (![RdmSmokeNative]::PrintWindow($process.MainWindowHandle, $dc, 2)) { throw 'PrintWindow failed' }
     } finally { $graphics.ReleaseHdc($dc) }
     try { $bitmap.Save((Join-Path $ArtifactDir "$Name.png")) }
     finally { $graphics.Dispose(); $bitmap.Dispose() }
@@ -131,11 +131,11 @@ function Record([string]$Name) {
 
 function Scroll-To-Control([string]$Name) {
     Assert-QaForeground
-    $saved = [RdlmSmokeNative+POINT]::new()
-    [RdlmSmokeNative]::GetCursorPos([ref]$saved) | Out-Null
+    $saved = [RdmSmokeNative+POINT]::new()
+    [RdmSmokeNative]::GetCursorPos([ref]$saved) | Out-Null
     $deadline = [DateTime]::UtcNow.AddSeconds(10)
     $samples = [System.Collections.Generic.List[object]]::new()
-    $bottomInset = 40 * [RdlmSmokeNative]::GetDpiForWindow($process.MainWindowHandle) / 96
+    $bottomInset = 40 * [RdmSmokeNative]::GetDpiForWindow($process.MainWindowHandle) / 96
     try {
     do {
         Assert-QaForeground
@@ -161,24 +161,24 @@ function Scroll-To-Control([string]$Name) {
         }
         $x = [int]($bounds.Left + $bounds.Width / 2)
         $y = [int]($bounds.Top + $bounds.Height / 2)
-        $point = [RdlmSmokeNative+POINT]::new()
+        $point = [RdmSmokeNative+POINT]::new()
         $point.X = $x
         $point.Y = $y
-        if ([RdlmSmokeNative]::GetForegroundWindow() -ne $process.MainWindowHandle -or
-            [RdlmSmokeNative]::GetAncestor([RdlmSmokeNative]::WindowFromPoint($point), 2) -ne $process.MainWindowHandle) {
+        if ([RdmSmokeNative]::GetForegroundWindow() -ne $process.MainWindowHandle -or
+            [RdmSmokeNative]::GetAncestor([RdmSmokeNative]::WindowFromPoint($point), 2) -ne $process.MainWindowHandle) {
             throw 'Refusing wheel input: isolated QA window not foreground or covered'
         }
-        [RdlmSmokeNative]::SetCursorPos($x, $y) | Out-Null
+        [RdmSmokeNative]::SetCursorPos($x, $y) | Out-Null
         Start-Sleep -Milliseconds 150
         Assert-QaForeground
-        [RdlmSmokeNative]::mouse_event(0x0800, 0, 0, -360, [UIntPtr]::Zero)
+        [RdmSmokeNative]::mouse_event(0x0800, 0, 0, -360, [UIntPtr]::Zero)
         Start-Sleep -Milliseconds 150
     } while ([DateTime]::UtcNow -lt $deadline)
     throw "Control not visibly reachable after scrolling: $Name"
     } finally {
         $samples | ConvertTo-Json | Set-Content (Join-Path $ArtifactDir ("scroll-" + ($Name -replace '[^a-zA-Z0-9]', '-') + '.json'))
-        if ([RdlmSmokeNative]::GetForegroundWindow() -eq $script:qaWindow) {
-            [RdlmSmokeNative]::SetCursorPos($saved.X, $saved.Y) | Out-Null
+        if ([RdmSmokeNative]::GetForegroundWindow() -eq $script:qaWindow) {
+            [RdmSmokeNative]::SetCursorPos($saved.X, $saved.Y) | Out-Null
         }
     }
 }
@@ -190,8 +190,8 @@ try {
     Wait-For {
         $process.Refresh()
         if ($process.MainWindowHandle -eq [IntPtr]::Zero) { return $false }
-        $rect = [RdlmSmokeNative+RECT]::new()
-        [RdlmSmokeNative]::GetWindowRect($process.MainWindowHandle, [ref]$rect) | Out-Null
+        $rect = [RdmSmokeNative+RECT]::new()
+        [RdmSmokeNative]::GetWindowRect($process.MainWindowHandle, [ref]$rect) | Out-Null
         return ($rect.Right - $rect.Left) -gt 200
     } 'native window'
     $script:qaWindow = $process.MainWindowHandle
@@ -249,9 +249,9 @@ try {
         Save-Capture 'download-completed'
         Record 'GUI submits local HTTP download; completed row and all 262144 bytes verified'
     }
-    $dpi = [RdlmSmokeNative]::GetDpiForWindow($process.MainWindowHandle)
+    $dpi = [RdmSmokeNative]::GetDpiForWindow($process.MainWindowHandle)
     Assert-QaForeground
-    [RdlmSmokeNative]::MoveWindow($process.MainWindowHandle, 40, 40, [int](396 * $dpi / 96), [int](640 * $dpi / 96), $true) | Out-Null
+    [RdmSmokeNative]::MoveWindow($process.MainWindowHandle, 40, 40, [int](396 * $dpi / 96), [int](640 * $dpi / 96), $true) | Out-Null
     Wait-For {
         $theme = Find-Control 'Tema: gelap'
         $theme -and $theme.Current.BoundingRectangle.Right -le $script:root.Current.BoundingRectangle.Right
@@ -290,10 +290,10 @@ try {
 } catch {
     $script:results.Add([pscustomobject]@{ check = $_.Exception.Message; status = 'FAIL' })
     $script:results | ConvertTo-Json | Set-Content (Join-Path $ArtifactDir 'failure.json')
-    if ($process -and !$process.HasExited -and [RdlmSmokeNative]::GetForegroundWindow() -eq $script:qaWindow -and $script:qaWindow -ne [IntPtr]::Zero) { Save-Capture 'failure' }
+    if ($process -and !$process.HasExited -and [RdmSmokeNative]::GetForegroundWindow() -eq $script:qaWindow -and $script:qaWindow -ne [IntPtr]::Zero) { Save-Capture 'failure' }
     throw
 } finally {
-    $env:RDLM_CONFIG_DIR = $oldConfig
+    $env:RDM_CONFIG_DIR = $oldConfig
     if ($process -and !$process.HasExited) {
         $process.CloseMainWindow() | Out-Null
         if (!$process.WaitForExit(10000)) { Write-Warning "QA process $($process.Id) did not exit gracefully" }

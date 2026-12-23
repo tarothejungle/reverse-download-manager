@@ -41,16 +41,26 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Ekstraksi payload gagal.' }
     $app = Join-Path $extracted '{app}'
     $expected = [ordered]@{}
-    foreach ($exe in 'rdlm-gui.exe', 'rdlm.exe', 'rdlm-server.exe', 'rdlm-native-host.exe') {
+    foreach ($exe in 'rdm-gui.exe', 'rdm.exe', 'rdm-server.exe', 'rdm-native-host.exe') {
         $expected[$exe] = Join-Path $BinDir $exe
     }
-    foreach ($file in 'browser-integration.ps1', 'browser-integration-core.ps1', 'browser-stores.json', 'register-chrome.ps1') {
-        $expected["installer\$file"] = Join-Path $root "installer\$file"
+    foreach ($file in 'browser-integration.ps1', 'browser-integration-core.ps1', 'browser-stores.json', 'register-chrome.ps1', 'register-firefox.ps1') {
+        $expected["browser-host\$file"] = Join-Path $root "installer\$file"
     }
     $extension = Join-Path $root 'browser-extension'
     foreach ($file in Get-ChildItem -LiteralPath $extension -Recurse -File | Where-Object { $_.Name -notlike '*.test.*' -and $_.Name -ne 'README.md' }) {
         $relative = [IO.Path]::GetRelativePath($extension, $file.FullName)
-        $expected["browser-extension\$relative"] = $file.FullName
+        foreach ($folder in 'Ekstensi Browser\Chrome', 'Ekstensi Browser\Edge', 'Ekstensi Browser\Brave', 'browser-extension') { $expected["$folder\$relative"] = $file.FullName }
+    }
+    foreach ($file in Get-ChildItem -LiteralPath (Join-Path $root 'firefox-extension') -Recurse -File) {
+        foreach ($folder in 'Ekstensi Browser\Firefox', 'firefox-extension') { $expected["$folder\$($file.Name)"] = $file.FullName }
+    }
+    $expected['Ekstensi Browser\BACA DULU.txt'] = Join-Path $root 'installer\baca-dulu.txt'
+    $expected['LICENSES\RDM-GPL-3.0.txt'] = Join-Path $root 'LICENSE'
+    $expected['LICENSES\Apache-2.0.txt'] = Join-Path $root 'LICENSES\Apache-2.0.txt'
+    foreach ($file in Get-ChildItem -LiteralPath (Join-Path $root 'target\release\video-tools') -File) {
+        $name = if ($file.Name -eq 'LICENSE.txt') { 'ffmpeg-LICENSE.txt' } else { $file.Name }
+        $expected["video-tools\$name"] = $file.FullName
     }
     $actual = @(Get-ChildItem -LiteralPath $app -File -Recurse | ForEach-Object {
         [IO.Path]::GetRelativePath($app, $_.FullName)
@@ -73,7 +83,7 @@ try {
         $report.files += [ordered]@{ path = $relative; sha256 = $hash.ToLowerInvariant(); bytes = (Get-Item -LiteralPath $payload).Length }
         $report.checks += "Hash payload cocok: $relative"
     }
-    $stores = Get-Content -LiteralPath (Join-Path $app 'installer\browser-stores.json') -Raw | ConvertFrom-Json
+    $stores = Get-Content -LiteralPath (Join-Path $app 'browser-host\browser-stores.json') -Raw | ConvertFrom-Json
     foreach ($browser in 'chrome', 'edge', 'brave', 'opera') {
         if ($stores.$browser.extensionId -or $stores.$browser.storeUrl) {
             throw 'Listing toko perlu diverifikasi ulang sebelum rilis ini.'

@@ -3,7 +3,7 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $cargoPath = Join-Path $root 'Cargo.toml'
 $manifestPath = Join-Path $root 'browser-extension/manifest.json'
-$issPath = Join-Path $PSScriptRoot 'rdlm.iss'
+$issPath = Join-Path $PSScriptRoot 'rdm.iss'
 $cargo = [IO.File]::ReadAllText($cargoPath)
 $current = [regex]::Match($cargo, '(?m)^version = "([0-9]+\.[0-9]+\.[0-9]+)"').Groups[1].Value
 $manifest = [IO.File]::ReadAllText($manifestPath)

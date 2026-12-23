@@ -127,13 +127,13 @@ async function processCaptureMessage(message) {
       await add(item.finalUrl || item.url, message.useSession === true, String(message.name || '').trim().slice(0, 240) || entry.filename || captureFilename(item) || undefined, policy, item.referrer, message.folder);
     } catch (error) {
       if (error?.preSend) {
-        // Nothing reached RDLM: keep the approval usable so the user can fix
+        // Nothing reached RDM: keep the approval usable so the user can fix
         // consent or login and press the button again.
         entry.phase = 'approval';
         await saveCapture(entry);
         throw error;
       }
-      // A lost native reply may still mean RDLM accepted the request.
+      // A lost native reply may still mean RDM accepted the request.
       entry.phase = 'uncertain';
       await saveCapture(entry);
       throw new Error(`${error.message} Status kiriman belum pasti. Periksa RDM sebelum memilih unduhan baru di Chrome.`);

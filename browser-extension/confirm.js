@@ -22,12 +22,6 @@ let phase = 'approval';
 let nameEdited = false;
 let refreshVersion = 0;
 let refreshing = false;
-// Chrome match patterns ignore ports; a pattern with `:2083` matches nothing,
-// so the cookies API would return an empty list. Request the host only.
-function hostPattern(value) {
-  const url = new URL(value);
-  return `${url.protocol}//${url.hostname}/*`;
-}
 document.querySelector('#name').addEventListener('input', () => { nameEdited = true; });
 const lead = document.querySelector('.lead');
 function syncButtons() {
