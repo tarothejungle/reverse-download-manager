@@ -134,16 +134,52 @@ fn helper_path(install_dir: &Path) -> Result<PathBuf, String> {
     Err("Helper integrasi browser tidak ditemukan. Pasang ulang RDM.".into())
 }
 
+/// The folder the browsers still look in, if RDM was moved or renamed since it was
+/// registered. A copy whose original still exists is left alone.
 #[cfg(windows)]
-fn helper_command(
-    operation: Operation,
-    install_dir: &Path,
-    helper: &Path,
-) -> tokio::process::Command {
+fn moved_from(install_dir: &Path) -> Option<PathBuf> {
+    if !install_dir.join("rdm-native-host.exe").is_file() {
+        return None;
+    }
+    ["chrome", "edge", "firefox"].iter().find_map(|family| {
+        let manifest = install_dir.join(format!("browser-host/com.rdm.native_host.{family}.json"));
+        let manifest: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(manifest).ok()?).ok()?;
+        let host = Path::new(manifest["path"].as_str()?);
+        if host.exists() {
+            return None;
+        }
+        host.parent().map(Path::to_path_buf)
+    })
+}
+
+/// Runs at startup, off the UI thread. Costs three small file reads unless RDM moved.
+#[cfg(windows)]
+pub fn repair_after_move() {
+    let Ok(exe) = std::env::current_exe() else { return };
+    let Some(install_dir) = exe.parent() else { return };
+    let Some(old_dir) = moved_from(install_dir) else { return };
+    let result = helper_path(install_dir).and_then(|helper| {
+        powershell(&helper, "Relocate", install_dir)
+            .arg("-OldDir")
+            .arg(old_dir)
+            .output()
+            .map_err(|e| e.to_string())
+    });
+    match result {
+        Ok(output) if output.status.success() => {}
+        Ok(output) => eprintln!("rdm-gui: {}", String::from_utf8_lossy(&output.stderr)),
+        Err(e) => eprintln!("rdm-gui: {e}"),
+    }
+}
+
+#[cfg(windows)]
+fn powershell(helper: &Path, action: &str, install_dir: &Path) -> std::process::Command {
+    use std::os::windows::process::CommandExt;
     let windows = std::env::var_os("SystemRoot")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(r"C:\Windows"));
-    let mut command = tokio::process::Command::new(
+    let mut command = std::process::Command::new(
         windows.join("System32/WindowsPowerShell/v1.0/powershell.exe"),
     );
     command
@@ -156,20 +192,28 @@ fn helper_command(
             "-File",
         ])
         .arg(helper)
-        .args([
-            "-Action",
-            if operation == Operation::Detect {
-                "Detect"
-            } else {
-                "Install"
-            },
-        ])
+        .args(["-Action", action])
         .arg("-InstallDir")
         .arg(install_dir)
         // Indirect children of PowerShell 7 otherwise inherit its incompatible module paths.
         .env_remove("PSModulePath")
-        .creation_flags(0x08000000)
-        .kill_on_drop(true);
+        .creation_flags(0x08000000);
+    command
+}
+
+#[cfg(windows)]
+fn helper_command(
+    operation: Operation,
+    install_dir: &Path,
+    helper: &Path,
+) -> tokio::process::Command {
+    let action = if operation == Operation::Detect {
+        "Detect"
+    } else {
+        "Install"
+    };
+    let mut command = tokio::process::Command::from(powershell(helper, action, install_dir));
+    command.kill_on_drop(true);
     if let Operation::OpenStore(browser) = operation {
         command.args(["-Browsers", browser.key(), "-OpenStore"]);
     }
@@ -300,6 +344,28 @@ mod tests {
             )
             .is_err());
         }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_move_is_detected_only_when_the_registered_host_is_gone() {
+        let root = tempfile::tempdir().unwrap();
+        let (old, new) = (root.path().join("RDLM"), root.path().join("RDM"));
+        std::fs::create_dir_all(new.join("browser-host")).unwrap();
+        std::fs::write(new.join("rdm-native-host.exe"), "").unwrap();
+        assert_eq!(moved_from(&new), None, "never registered");
+        let manifest = new.join("browser-host/com.rdm.native_host.chrome.json");
+        let register = |dir: &Path| {
+            let json = serde_json::json!({ "path": dir.join("rdm-native-host.exe") });
+            std::fs::write(&manifest, json.to_string()).unwrap();
+        };
+        register(&new);
+        assert_eq!(moved_from(&new), None, "still in place");
+        register(&old);
+        assert_eq!(moved_from(&new), Some(old.clone()), "renamed");
+        std::fs::create_dir_all(&old).unwrap();
+        std::fs::write(old.join("rdm-native-host.exe"), "").unwrap();
+        assert_eq!(moved_from(&new), None, "a copy leaves the original registered");
     }
 
     #[cfg(windows)]

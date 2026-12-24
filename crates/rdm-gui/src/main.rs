@@ -43,6 +43,9 @@ fn run(config_dir: PathBuf) -> i32 {
         }
     };
 
+    #[cfg(windows)]
+    std::thread::spawn(browser::repair_after_move);
+
     let engine = match DownloadEngine::new(
         config_dir.join("download_db"),
         EngineConfig {
