@@ -1,3 +1,6 @@
+# Setup started from PowerShell 7 passes on module paths that hide Get-FileHash from Windows PowerShell.
+if ($PSVersionTable.PSEdition -ne 'Core') { $env:PSModulePath = "$PSHOME\Modules" }
+
 $script:RdmBrowsers = [ordered]@{
     chrome = @{ Label = 'Chrome'; Exe = 'chrome.exe'; Paths = @('Google\Chrome\Application\chrome.exe'); Family = 'chrome' }
     edge = @{ Label = 'Edge'; Exe = 'msedge.exe'; Paths = @('Microsoft\Edge\Application\msedge.exe'); Family = 'edge' }
@@ -230,6 +233,70 @@ function Install-BrowserIntegration {
         [pscustomobject]@{ browser = $offer.browser; storeOpened = [bool]$OpenStore;
             registered = [bool]$script:RdmBrowsers[$offer.browser].Family }
     }
+}
+
+# Points everything Setup recorded at the folder RDM runs from now. The manifests are
+# written last: until then RDM still sees the old path and tries again on the next start.
+function Move-Installation {
+    param([string]$InstallDir, [string]$OldDir, [string]$RegistryRoot = 'HKCU:',
+        [string]$Programs = [Environment]::GetFolderPath('Programs'), [string]$Desktop = [Environment]::GetFolderPath('Desktop'))
+    function Convert-Text([string]$Text) {
+        if ($Text -eq $OldDir) { return $InstallDir }
+        return $Text.Replace("$OldDir\", "$InstallDir\").Replace("`"$OldDir`"", "`"$InstallDir`"")
+    }
+    $group = 'RDM - Reverse Download Manager'
+    $uninstall = "$RegistryRoot\Software\Microsoft\Windows\CurrentVersion\Uninstall\{DA96B992-1692-40AE-A989-90C8480E5807}_is1"
+    if ((Test-Path -LiteralPath $uninstall) -and (Get-Item -LiteralPath $uninstall).GetValue('Inno Setup: App Path') -eq $OldDir) {
+        $entry = Get-Item -LiteralPath $uninstall
+        if ($entry.GetValue('Inno Setup: Icon Group')) { $group = $entry.GetValue('Inno Setup: Icon Group') }
+        foreach ($name in 'InstallLocation', 'DisplayIcon', 'UninstallString', 'QuietUninstallString', 'Inno Setup: App Path') {
+            $value = $entry.GetValue($name)
+            if ($value) { Set-ItemProperty -LiteralPath $uninstall -Name $name -Value (Convert-Text $value) }
+        }
+    }
+    $shell = New-Object -ComObject WScript.Shell
+    $links = @(Get-ChildItem -LiteralPath (Join-Path $Programs $group) -Filter '*.lnk' -ErrorAction SilentlyContinue) +
+        @(Get-ChildItem -LiteralPath $Desktop -Filter 'RDM - Reverse Download Manager.lnk' -ErrorAction SilentlyContinue)
+    foreach ($file in $links) {
+        # A locked or damaged shortcut must not stop the browser connection from being repaired.
+        try {
+            $link = $shell.CreateShortcut($file.FullName)
+            $changed = $false
+            foreach ($property in 'TargetPath', 'Arguments', 'WorkingDirectory', 'IconLocation') {
+                $value = $link.$property
+                $moved = Convert-Text $value
+                if ($moved -cne $value) { $link.$property = $moved; $changed = $true }
+            }
+            if ($changed) { $link.Save() }
+        } catch { [Console]::Error.WriteLine("$($file.Name): $($_.Exception.Message)") }
+    }
+    $keys = [ordered]@{
+        firefox = "$RegistryRoot\Software\Mozilla\NativeMessagingHosts\$script:HostName"
+        edge = Get-HostKey 'edge' $RegistryRoot
+        chrome = Get-HostKey 'chrome' $RegistryRoot
+    }
+    foreach ($family in $keys.Keys) {
+        # A registration that belongs to another installation has another value and stays.
+        if ((Test-Path -LiteralPath $keys[$family]) -and (Get-Item -LiteralPath $keys[$family]).GetValue('') -eq (Get-HostManifest $OldDir $family)) {
+            Set-Item -LiteralPath $keys[$family] -Value (Get-HostManifest $InstallDir $family)
+        }
+    }
+    $statePath = Get-StatePath $InstallDir
+    $state = @(if (Test-Path -LiteralPath $statePath) { Get-Content -LiteralPath $statePath -Raw -Encoding UTF8 | ConvertFrom-Json | ForEach-Object { $_ } })
+    foreach ($family in $keys.Keys) {
+        $manifest = Get-HostManifest $InstallDir $family
+        if (-not (Test-Path -LiteralPath $manifest -PathType Leaf)) { continue }
+        $before = (Get-FileHash -LiteralPath $manifest).Hash
+        $data = Get-Content -LiteralPath $manifest -Raw -Encoding UTF8 | ConvertFrom-Json
+        $data.path = Join-Path $InstallDir 'rdm-native-host.exe'
+        Write-IntegrationJson $manifest $data
+        foreach ($entry in @($state | Where-Object { $_.manifest -eq (Get-HostManifest $OldDir $family) })) {
+            $entry.manifest = $manifest
+            # A manifest edited by hand keeps its mismatch, so it is still never overwritten.
+            if ($entry.manifestHash -eq $before) { $entry.manifestHash = (Get-FileHash -LiteralPath $manifest).Hash }
+        }
+    }
+    if ($state.Count) { Write-IntegrationJson $statePath @($state) }
 }
 
 function Remove-BrowserIntegration {

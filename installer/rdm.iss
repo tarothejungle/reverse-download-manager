@@ -1,4 +1,4 @@
-#define AppVersion "0.2.57"
+#define AppVersion "0.2.58"
 [Setup]
 AppId={{DA96B992-1692-40AE-A989-90C8480E5807}
 AppName=RDM - Reverse Download Manager
@@ -22,6 +22,9 @@ WizardSmallImageFile=..\branding\rdm-icon.png
 UninstallDisplayIcon={app}\rdm-gui.exe
 Uninstallable=yes
 UninstallDisplayName=RDM - Reverse Download Manager
+; Setup never runs elevated, so links in the user's own folders are safe to follow. A moved
+; installation needs them: see CurUninstallStepChanged.
+RedirectionGuard=no
 CloseApplications=yes
 RestartApplications=no
 ; Tells the shell to drop cached icons, so an upgrade never keeps the previous logo.
@@ -114,6 +117,7 @@ Filename: "{app}\rdm.exe"; Parameters: "exit"; Flags: runhidden skipifdoesntexis
 [Code]
 var
   BrowserReady: array[0..3] of Boolean;
+  MovedDir: String;
 
 function OldNodeFile(Name, Hash: String): Boolean;
 var Path: String;
@@ -159,6 +163,33 @@ begin
     Sleep(250);
   end;
   Result := 'RDM versi lama masih berjalan. Tutup lewat ikon tray (Keluar), lalu jalankan installer ini lagi.';
+end;
+
+// The uninstall log holds the paths from installation. If the user moved the folder
+// since then, a temporary link at the old path lets the log find the files.
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  AppDir, RealDir: String;
+  ResultCode: Integer;
+begin
+  if CurUninstallStep <> usUninstall then exit;
+  AppDir := ExpandConstant('{app}');
+  RealDir := ExtractFileDir(ExpandConstant('{uninstallexe}'));
+  if DirExists(AppDir) or not FileExists(RealDir + '\rdm-gui.exe') then exit;
+  Exec(ExpandConstant('{cmd}'), '/C mklink /J "' + AppDir + '" "' + RealDir + '"', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  if not DirExists(AppDir) then exit;
+  MovedDir := RealDir;
+  Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'), '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' +
+    AppDir + '\browser-host\browser-integration.ps1" -Action Relocate -InstallDir "' + AppDir + '" -OldDir "' + RealDir + '"',
+    '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+end;
+
+procedure DeinitializeUninstall;
+begin
+  if MovedDir = '' then exit;
+  // Both calls remove only the link and an empty folder, never remaining files.
+  RemoveDir(ExpandConstant('{app}'));
+  RemoveDir(MovedDir);
 end;
 
 function ChromeStoreReady: Boolean;

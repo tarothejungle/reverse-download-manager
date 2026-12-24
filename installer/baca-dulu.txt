@@ -20,6 +20,8 @@ FIREFOX
 Firefox melepas add-on sementara saat ditutup, jadi ulangi setelah membukanya lagi.
 
 JANGAN PINDAHKAN ATAU HAPUS folder yang sedang dipakai browser.
+Kalau folder RDM terlanjur dipindah atau diganti namanya, buka RDM sekali dari
+folder barunya, lalu muat ulang ekstensi dari folder baru itu.
 
 KALAU SEBELUMNYA MEMAKAI RDM VERSI LAMA
 Muat ulang ekstensi RDM di halaman ekstensi browser, atau tutup lalu buka lagi

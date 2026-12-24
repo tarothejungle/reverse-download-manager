@@ -1,7 +1,8 @@
 param(
-    [ValidateSet('Detect', 'Check', 'Install', 'Remove')][string]$Action = 'Detect',
+    [ValidateSet('Detect', 'Check', 'Install', 'Remove', 'Relocate')][string]$Action = 'Detect',
     [ValidateSet('chrome', 'edge', 'brave', 'opera')][string[]]$Browsers = @(),
     [string]$InstallDir = (Split-Path $PSScriptRoot -Parent),
+    [string]$OldDir,
     [switch]$OpenStore
 )
 $ErrorActionPreference = 'Stop'
@@ -10,6 +11,11 @@ try {
     . (Join-Path $PSScriptRoot 'browser-integration-core.ps1')
     if ($Action -eq 'Remove') {
         Remove-BrowserIntegration -InstallDir $InstallDir
+        return
+    }
+    if ($Action -eq 'Relocate') {
+        if (-not $OldDir) { throw 'Lokasi RDM yang lama belum diisi.' }
+        Move-Installation -InstallDir $InstallDir -OldDir $OldDir
         return
     }
     $stores = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'browser-stores.json') -Raw -Encoding UTF8 | ConvertFrom-Json
