@@ -31,7 +31,7 @@ async fn run(config_dir: PathBuf) -> Result<(), String> {
     let Some(frame) = native::read_frame(&mut input).await.map_err(|e| e.to_string())? else { return Ok(()); };
     let action = serde_json::from_slice::<native::HostMessage>(&frame).ok().and_then(|message| message.content.action);
     // Passive checks and folder dialogs must not launch the desktop app.
-    let wake = if matches!(action.as_deref(), Some("add" | "addWithFolder" | "connect" | "videoChoices" | "queueVideo")) { wake_app(&config_dir) } else { None };
+    let wake = if matches!(action.as_deref(), Some("add" | "addWithFolder" | "addForm" | "connect" | "videoChoices" | "queueVideo")) { wake_app(&config_dir) } else { None };
     let dispatcher = native::AppRpcDispatcher {
         config_dir,
         default_folder,

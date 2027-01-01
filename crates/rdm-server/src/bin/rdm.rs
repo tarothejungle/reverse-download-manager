@@ -200,6 +200,7 @@ async fn run(argv: Vec<String>) -> Result<(), i32> {
                         kind: default_kind(&url),
                         link: url,
                         headers: Default::default(),
+                        form: None,
                         download_page: None,
                         suggested_name: name.clone(),
                     },
@@ -219,6 +220,7 @@ async fn run(argv: Vec<String>) -> Result<(), i32> {
                     kind: default_kind(&url),
                     link: url,
                     headers: Default::default(),
+                    form: None,
                     download_page: None,
                     suggested_name: name,
                 };

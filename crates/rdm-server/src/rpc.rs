@@ -184,6 +184,11 @@ async fn dispatch(api: Arc<RpcServerApi>, method: &str, params: Value) -> Result
                     Some("replace") => rdm_core::ConflictPolicy::Replace,
                     _ => rdm_core::ConflictPolicy::Reject,
                 };
+                if let Some(form) = credentials.form {
+                    let id = api.engine.add_form(new, form, policy).await.map_err(|e| e.to_string())?;
+                    form_answered(&api.engine, id).await?;
+                    continue;
+                }
                 if let Err(e) = api.engine.add_with_policy(new, policy).await {
                     errors.push(format!("{}: {e}", credentials.link));
                 }
@@ -199,6 +204,9 @@ async fn dispatch(api: Arc<RpcServerApi>, method: &str, params: Value) -> Result
             let kind = task.download_source.download_kind()?;
             if task.queue_id.is_some_and(|id| id != 1) {
                 return Err("unknown queue; main queue ID is 1".into());
+            }
+            if task.download_source.form.is_some() {
+                return Err("Unduhan formulir hanya diterima dari ekstensi browser.".into());
             }
             let start_queue = task.start_queue;
             let new = NewDownload {
@@ -341,6 +349,29 @@ async fn dispatch(api: Arc<RpcServerApi>, method: &str, params: Value) -> Result
         "watchDownload" => Err("watchDownload requires the GUI (not implemented)".to_owned()),
         other => Err(format!("unknown method {other:?}")),
     }
+}
+
+/// Waits until the server really sends the file. The browser holds its own copy until
+/// then, so a refused form is removed here and the browser continues.
+async fn form_answered(engine: &DownloadEngine, id: u64) -> Result<(), String> {
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(45);
+    let error = loop {
+        let Some(item) = engine.item(id).await else {
+            break "Unduhan dihapus sebelum server menjawab.".to_owned();
+        };
+        let started = engine.progress(id).is_some_and(|p| p.downloaded > 0);
+        match item.status {
+            DownloadStatus::Completed => return Ok(()),
+            DownloadStatus::Downloading if started => return Ok(()),
+            DownloadStatus::Error => break item.last_error.unwrap_or_else(|| "Unduhan gagal.".into()),
+            _ if tokio::time::Instant::now() >= deadline => {
+                break "Server atau antrean RDM belum menjawab dalam 45 detik.".to_owned();
+            }
+            _ => tokio::time::sleep(Duration::from_millis(100)).await,
+        }
+    };
+    let _ = engine.remove(id, true).await;
+    Err(error)
 }
 
 fn from_params<T: DeserializeOwned>(params: Value) -> Result<T, String> {

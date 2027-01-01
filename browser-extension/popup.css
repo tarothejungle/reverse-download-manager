@@ -2,9 +2,24 @@
 html{width:368px;min-width:368px}
 body{width:368px;min-width:368px;max-width:none;padding:12px}
 
-.popup-header{display:flex;align-items:center;gap:8px;margin-bottom:8px}
-.theme-picker{display:flex;align-items:center;margin-left:auto;font-size:13px;color:var(--muted);gap:8px}
-.theme-picker select{min-height:36px;padding:5px 8px;border-color:var(--rule);background:var(--card)}
+.popup-header{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:8px}
+#language{min-height:36px;padding:4px 8px;border-color:var(--rule);font-size:13px}
+@supports (appearance:base-select){
+  #language,#language::picker(select){appearance:base-select}
+  #language{width:114px;align-items:center;justify-content:space-between}
+  #language button{all:unset}
+  #language::picker(select){border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
+  #language selectedcontent,#language option{display:flex;align-items:center;gap:6px}
+  #language svg{flex:none;border-radius:2px;outline:1px solid var(--rule)}
+  #language option{min-height:36px;padding:4px 8px;cursor:pointer}
+  #language option::checkmark{order:1;margin-left:auto}
+  #language option:checked{background:var(--tint);font-weight:700}
+  #language option:hover{background:var(--hover)}
+  #language option:focus-visible{outline-offset:-2px}
+}
+.theme-picker{margin-left:auto;display:flex;align-items:center;min-height:36px;padding:2px;border-radius:18px;color:var(--muted)}
+.theme-picker svg{width:32px;height:30px;padding:5px;stroke:currentColor;stroke-width:2;stroke-linecap:round;fill:none}
+.theme-picker[aria-checked=false] svg:first-child,.theme-picker[aria-checked=true] svg:last-child{background:var(--accent);color:var(--on-accent);border-radius:16px}
 .settings{width:36px;min-height:36px;padding:0;display:grid;place-items:center;background:transparent;color:var(--muted)}
 .settings:hover:not(:disabled){background:var(--hover);color:var(--ink)}
 .settings:active:not(:disabled){background:var(--tint)}
@@ -14,13 +29,14 @@ body{width:368px;min-width:368px;max-width:none;padding:12px}
 .connection-state[data-state=connected] .connection-dot{background:var(--focus)}
 .connection-state[data-state=disconnected] .connection-dot{background:var(--danger)}
 .connection-state button{margin-left:auto;min-height:36px;padding:5px 12px;font-size:13px}
-#connection-detail{min-height:20px;margin:2px 0 8px 18px;overflow-wrap:anywhere}
+#connection-detail{margin:2px 0 8px 18px;overflow-wrap:anywhere}
 
 p{margin:0;font-size:13px;line-height:1.5}
 h1,h2{font-size:15px}
 .capture-panel,.manual{padding:12px;background:var(--card);border:1px solid var(--rule);border-radius:10px}
 .manual{margin-top:10px}
 .capture-panel p+p{margin-top:8px;padding-top:8px;border-top:1px solid var(--rule)}
+#global-status,#site-status{overflow-wrap:anywhere}
 #grant-capture{width:100%;margin-top:8px}
 
 /* The native checkbox stays on top of the painted track, so it keeps its own hit area. */

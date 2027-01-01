@@ -4,13 +4,13 @@ pub(super) fn review_preview(source: &str) -> String {
     if source.starts_with("https://") {
         let host = url::Url::parse(source).ok()
             .and_then(|url| url.host_str().map(str::to_owned));
-        return host.map_or_else(|| "Sumber HTTPS".into(), |host| format!("Sumber HTTPS: {host}"));
+        return host.map_or_else(|| tr("Sumber HTTPS", "HTTPS source").into(), |host| tr_format!("Sumber HTTPS: {host}", "HTTPS source: {host}"));
     }
     if source.starts_with("magnet:") {
-        return "Sumber magnet BitTorrent v1".into();
+        return tr("Sumber magnet BitTorrent v1", "BitTorrent v1 magnet link").into();
     }
     std::path::Path::new(source).file_name().and_then(|name| name.to_str())
-        .map_or_else(|| "File .torrent lokal".into(), |name| format!("File lokal: {name}"))
+        .map_or_else(|| tr("File .torrent lokal", "Local .torrent file").into(), |name| tr_format!("File lokal: {name}", "Local file: {name}"))
 }
 
 impl App {
@@ -23,19 +23,19 @@ impl App {
     pub(super) fn torrent_review_ui(&mut self, ui: &mut egui::Ui) {
         let Some(request) = self.bridge.torrent_reviews.pending() else { return; };
         egui::Frame::none().fill(Palette::of(ui).tint).rounding(8.0).inner_margin(12.0).show(ui, |ui| {
-            ui.label(theme::title("Kiriman torrent menunggu pemeriksaan", 18.0));
+            ui.label(theme::title(tr("Kiriman torrent menunggu pemeriksaan", "Torrent awaiting review"), 18.0));
             ui.add(egui::Label::new(review_preview(&request.source)).wrap());
-            theme::hint(ui, "Belum mengambil metadata atau membuka jaringan untuk kiriman ini. Pakai hanya mengisi draf, bukan memulai unduhan.");
+            theme::hint(ui, tr("Belum mengambil metadata atau membuka jaringan untuk kiriman ini. Pakai hanya mengisi draf, bukan memulai unduhan.", "RDM hasn’t fetched metadata or connected to the network. Use fills in the draft without starting a download."));
             let reason = self.torrent.review_block_reason();
             if let Some(reason) = reason { theme::hint(ui, reason); }
             ui.horizontal_wrapped(|ui| {
-                if theme::button(ui, "torrent-review-use", "Pakai", reason.is_none(), Action::Primary).clicked() {
+                if theme::button(ui, "torrent-review-use", tr("Pakai", "Use"), reason.is_none(), Action::Primary).clicked() {
                     self.torrent.use_review(&mut self.bridge.torrent_reviews);
                 }
-                if theme::button(ui, "torrent-review-discard", "Buang", true, Action::Danger).clicked()
+                if theme::button(ui, "torrent-review-discard", tr("Buang", "Discard"), true, Action::Danger).clicked()
                     && self.bridge.torrent_reviews.take().is_some()
                 {
-                    self.notice = Some("Kiriman torrent dibuang, tanpa memproses sumbernya.".into());
+                    self.notice = Some(tr("Kiriman torrent dibuang, tanpa memproses sumbernya.", "Torrent request discarded without processing the source.").into());
                 }
             });
         });
@@ -62,10 +62,10 @@ impl App {
         }
         ui.add_space(12.0);
         if failed {
-            ui.add(egui::Label::new(RichText::new("Operasi torrent gagal. Buka panel torrent untuk melihat alasan dan mencoba lagi.")
+            ui.add(egui::Label::new(RichText::new(tr("Operasi torrent gagal. Buka panel torrent untuk melihat alasan dan mencoba lagi.", "Torrent operation failed. Open the torrent panel for details and try again."))
                 .color(Palette::of(ui).danger)).wrap());
         } else {
-            theme::hint(ui, "Memuat catatan torrent lokal, tanpa membuka sesi jaringan…");
+            theme::hint(ui, tr("Memuat catatan torrent lokal, tanpa membuka sesi jaringan…", "Loading local torrent records offline…"));
         }
     }
 }

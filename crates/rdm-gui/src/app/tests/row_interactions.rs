@@ -274,6 +274,111 @@ fn only_checkboxes_change_selection_not_row_clicks_with_modifiers() {
 }
 
 #[test]
+fn shift_check_uses_visible_order_in_both_directions() {
+    for (first, last) in [(4_u64, 2_u64), (2, 4)] {
+        let mut h = ready(false, egui::vec2(1100.0, 1200.0));
+        h.app.sort = 2;
+        for (row, name) in h.app.rows.iter_mut().zip(["keep-b", "keep-c", "skip", "keep-a"]) {
+            row.name = name.into();
+        }
+        h.app.search = "keep".into();
+        h.settle();
+        for id in [first, last] {
+            pointer(&mut h, ("row-select", id), egui::PointerButton::Primary, egui::Modifiers::SHIFT);
+        }
+        assert_eq!(h.app.selected, BTreeSet::from([1, 2, 4]));
+        h.key(egui::Key::Delete);
+        let prompt = h.app.confirm_remove.as_ref().unwrap();
+        assert_eq!(prompt.items.iter().map(|item| item.0).collect::<Vec<_>>(), [1, 2, 4]);
+        h.key(egui::Key::Escape);
+        h.settle();
+        h.click("selected-clear");
+        pointer(&mut h, ("row-select", first), egui::PointerButton::Primary, egui::Modifiers::SHIFT);
+        assert_eq!(h.app.selected, BTreeSet::from([first]));
+        h.app.search = "skip".into();
+        h.settle();
+        pointer(&mut h, ("row-select", 3_u64), egui::PointerButton::Primary, egui::Modifiers::SHIFT);
+        assert_eq!(h.app.selected, BTreeSet::from([first, 3]));
+    }
+}
+
+#[test]
+fn delete_reviews_checked_downloads_and_select_all_in_failed_filter() {
+    let mut h = ready(true, egui::vec2(1100.0, 900.0));
+    let mut rows = vec![row(1, DownloadStatus::Completed)];
+    rows.extend((2..=6).map(|id| row(id, DownloadStatus::Error)));
+    h.updates.send(Update::Rows(rows)).unwrap();
+    h.settle();
+    h.click(("filter", 4_usize));
+    h.click(("row-body", 2_u64));
+    h.click(("row-select", 3_u64));
+    key(&mut h, egui::Key::Delete, egui::Modifiers::SHIFT);
+    assert!(h.app.confirm_remove.is_none());
+    h.key(egui::Key::Delete);
+    assert_eq!(h.app.confirm_remove.as_ref().unwrap().items, [(3, "file-3.bin".into())]);
+    h.key(egui::Key::Escape);
+    h.settle();
+    assert_eq!(h.app.selected, BTreeSet::from([3]));
+    h.click("select-visible");
+    h.key(egui::Key::Delete);
+    let prompt = h.app.confirm_remove.as_ref().unwrap();
+    assert_eq!(prompt.items.iter().map(|item| item.0).collect::<Vec<_>>(), [2, 3, 4, 5, 6]);
+    assert!(!prompt.delete_file && h.commands.try_recv().is_err());
+    h.click("remove-confirm");
+    for expected in 2..=6 {
+        assert!(matches!(h.commands.try_recv(), Ok(Command::Remove(id, false)) if id == expected));
+    }
+    assert!(h.commands.try_recv().is_err());
+}
+
+#[test]
+fn delete_from_keyboard_checkboxes_respects_dialogs_and_menus() {
+    let mut h = ready(false, egui::vec2(1100.0, 900.0));
+    let check = h.control(("row-select", 2_u64)).id;
+    h.ctx.memory_mut(|m| m.request_focus(check));
+    h.key(egui::Key::Space);
+    h.settle();
+    h.key(egui::Key::Delete);
+    assert_eq!(h.app.confirm_remove.as_ref().unwrap().items, [(2, "file-2.bin".into())]);
+    h.click("remove-files");
+    h.key(egui::Key::Delete);
+    assert!(h.app.confirm_remove.as_ref().unwrap().delete_file);
+    h.key(egui::Key::Escape);
+    h.settle();
+    menu(&mut h, 3);
+    h.key(egui::Key::Delete);
+    assert!(h.app.confirm_remove.is_none() && h.commands.try_recv().is_err());
+}
+
+#[test]
+fn delete_confirms_only_the_focused_row_and_never_runs_from_search_or_menu() {
+    let mut h = ready(false, egui::vec2(1100.0, 1200.0));
+    h.click("search");
+    h.key(egui::Key::Delete);
+    assert!(h.app.confirm_remove.is_none());
+    menu(&mut h, 2);
+    h.key(egui::Key::Delete);
+    assert!(h.app.confirm_remove.is_none());
+    h.key(egui::Key::Escape);
+    h.click(("row-body", 4_u64));
+    h.key(egui::Key::Delete);
+    assert_eq!(h.app.confirm_remove.as_ref().unwrap().items, vec![(4, "file-4.bin".into())]);
+    h.key(egui::Key::Escape);
+    h.settle();
+    assert!(h.app.confirm_remove.is_none() && h.commands.try_recv().is_err());
+    h.click(("row-select", 1_u64));
+    h.click(("row-body", 3_u64));
+    h.key(egui::Key::Delete);
+    let prompt = h.app.confirm_remove.as_ref().unwrap();
+    assert_eq!(prompt.items, vec![(3, "file-3.bin".into())]);
+    assert!(!prompt.delete_file);
+    assert!(h.commands.try_recv().is_err());
+    h.click("remove-confirm");
+    assert!(matches!(h.commands.try_recv(), Ok(Command::Remove(3, false))));
+    assert!(h.commands.try_recv().is_err());
+}
+
+#[test]
 fn row_selection_checkbox_does_not_start_or_open_downloads() {
     let mut h = ready(false, egui::vec2(800.0, 1200.0));
     h.click(("row-select", 2_u64));

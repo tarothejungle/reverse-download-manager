@@ -378,6 +378,9 @@ fn to_new_download(
     default_folder: &PathBuf,
 ) -> Result<NewDownload, &'static str> {
     let kind = credentials.download_kind()?;
+    if credentials.form.is_some() {
+        return Err("Unduhan formulir hanya diterima dari ekstensi browser.");
+    }
     Ok(NewDownload {
         url: credentials.link.clone(),
         // Fall back to the app default download folder.

@@ -1,6 +1,8 @@
 (() => {
   if (globalThis.rdmMedia || chrome.extension.inIncognitoContext || /(^|\.)youtube(?:-nocookie)?\.com$/i.test(location.hostname)) return;
 
+  let english = false;
+  const tr = (id, en) => english ? en : id;
   const child = globalThis.top !== globalThis.self;
   const frames = new Map(), resources = new Map(), protectedMedia = new WeakSet();
   let page = location.href;
@@ -102,15 +104,16 @@
     toggle.setAttribute('aria-expanded', String(open));
   }
   let links = [], linkTimer;
-  const linkLabel = () => `${links.length} file di halaman`;
+  const linkLabel = () => tr(`${links.length} file di halaman`, `Files on this page: ${links.length}`);
+  const chooseLabel = () => tr(`Pilih dari ${linkLabel()}…`, `Choose files (${links.length})…`);
   async function chooseLinks(b) {
     b.disabled = true;
     try {
       const reply = await chrome.runtime.sendMessage({action:'links:open',items:globalThis.rdmPageLinks()});
       if (!reply?.ok) throw Error();
-      b.textContent = b === toggle ? `↓ ${linkLabel()}` : `Pilih dari ${linkLabel()}…`;
+      b.textContent = b === toggle ? `↓ ${linkLabel()}` : chooseLabel();
       if (b !== toggle) expand(false);
-    } catch { b.textContent = `Coba lagi · ${linkLabel()}`; }
+    } catch { b.textContent = `${tr('Coba lagi', 'Retry')} · ${linkLabel()}`; }
     finally { b.disabled = false; }
   }
   const toggle = button(bar, '', b => previous.size ? expand(panel.hidden) : chooseLinks(b));
@@ -138,11 +141,18 @@
       schedule();
     });
   }
-  button(bar, '×', () => { dismissed = true; globalThis.rdmMedia(false); }).setAttribute('aria-label','Sembunyikan RDM sampai halaman dimuat ulang');
+  const close = button(bar, '×', () => { dismissed = true; globalThis.rdmMedia(false); });
+  close.setAttribute('aria-label', 'Sembunyikan RDM sampai halaman dimuat ulang');
+  if (!child) chrome.storage?.local.get('language').then(({language}) => {
+    if (language !== 'en') return;
+    english = true;
+    close.setAttribute('aria-label', 'Hide RDM until the page reloads');
+    refresh(true);
+  }).catch(() => {});
   root.addEventListener('keydown', e => {
     if (e.key === 'Escape') { expand(false); toggle.focus(); e.stopPropagation(); }
   });
-  function refresh() {
+  function refresh(force = false) {
     if (!enabled) return;
     checkPage();
     const items = sources();
@@ -155,25 +165,28 @@
     links = globalThis.rdmPageLinks?.() || [];
     if (!items.size && !links.length) { host.remove(); expand(false); previous.clear(); panel.replaceChildren(); return; }
     if (!host.isConnected) document.documentElement.append(host);
-    if (links.length === linksBefore && items.size === previous.size && [...items].every(([url,label]) => previous.get(url) === label)) return;
+    if (!force && links.length === linksBefore && items.size === previous.size && [...items].every(([url,label]) => previous.get(url) === label)) return;
     previous = items;
-    toggle.textContent = items.size ? `↓ Unduh dengan RDM (${items.size})` : `↓ ${linkLabel()}`;
+    toggle.textContent = items.size ? `↓ ${tr('Unduh dengan RDM', 'Download with RDM')} (${items.size})` : `↓ ${linkLabel()}`;
     panel.replaceChildren();
     if (!items.size) expand(false);
     // Without media the button opens a window, so it has no panel to expand.
     toggle.ariaExpanded = items.size ? String(!panel.hidden) : null;
     const ranked = [...items].sort(([,a],[,b]) => Number(b.startsWith('Diputar · ')) - Number(a.startsWith('Diputar · ')));
-    for (const [url,label] of ranked) button(panel, label, async b => {
-      if (!sources().has(url)) return refresh();
-      b.disabled = true;
-      try {
-        const reply = await chrome.runtime.sendMessage({action:'early:open',url,media:true,player:players.get(url)});
-        if (!reply?.ok) throw Error();
-        expand(false);
-      } catch { b.textContent = `Coba lagi · ${label}`; }
-      finally { b.disabled = false; }
-    });
-    if (items.size && links.length) button(panel, `Pilih dari ${linkLabel()}…`, chooseLinks);
+    for (const [url,label] of ranked) {
+      const title = english ? label.replace(/^Diputar · /, 'Playing · ') : label;
+      button(panel, title, async b => {
+        if (!sources().has(url)) return refresh();
+        b.disabled = true;
+        try {
+          const reply = await chrome.runtime.sendMessage({action:'early:open',url,media:true,player:players.get(url)});
+          if (!reply?.ok) throw Error();
+          expand(false);
+        } catch { b.textContent = `${tr('Coba lagi', 'Retry')} · ${title}`; }
+        finally { b.disabled = false; }
+      });
+    }
+    if (items.size && links.length) button(panel, chooseLabel(), chooseLinks);
   }
   function schedule(event) {
     if (event?.type === 'encrypted') protectedMedia.add(event.target);

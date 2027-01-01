@@ -5,12 +5,12 @@ async function openApproval() {
   reopen.disabled = true;
   try {
     const reply = await chrome.runtime.sendMessage({ action: 'attachment:prepare', token });
-    if (!reply?.ok) throw Error(reply?.error || 'Persetujuan gagal disiapkan.');
-    status.textContent = 'Pilih Unduh lewat RDM di popup persetujuan. Tab situs sumber tidak diubah.';
+    if (!reply?.ok) throw Error(reply?.error || tr('Persetujuan gagal disiapkan.', 'Could not prepare the approval window.'));
+    status.textContent = tr('Pilih “Unduh lewat RDM” di jendela persetujuan.', 'Choose Download with RDM in the approval window.');
   } catch (error) {
     status.textContent = error.message;
   }
   reopen.disabled = false;
 }
 reopen.addEventListener('click', openApproval);
-openApproval();
+languageReady.then(openApproval);

@@ -1,5 +1,6 @@
 //! The desktop and installer share the same browser detection and store checks.
 
+use crate::language::tr;
 use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
@@ -70,7 +71,7 @@ pub enum Outcome {
 }
 
 fn parse_result(operation: Operation, bytes: &[u8]) -> Result<Outcome, String> {
-    let invalid = || "Hasil helper integrasi tidak valid. Pasang ulang RDM.".to_owned();
+    let invalid = || tr("Hasil helper integrasi tidak valid. Pasang ulang RDM.", "Invalid response from the integration helper. Reinstall RDM.").to_owned();
     match operation {
         Operation::Detect => {
             let statuses: Vec<Status> = serde_json::from_slice(bytes).map_err(|_| invalid())?;
@@ -131,7 +132,7 @@ fn helper_path(install_dir: &Path) -> Result<PathBuf, String> {
             return Ok(source);
         }
     }
-    Err("Helper integrasi browser tidak ditemukan. Pasang ulang RDM.".into())
+    Err(tr("Helper integrasi browser tidak ditemukan. Pasang ulang RDM.", "Browser integration helper missing. Reinstall RDM.").into())
 }
 
 /// The folder the browsers still look in, if RDM was moved or renamed since it was
@@ -224,14 +225,14 @@ pub async fn run(operation: Operation) -> Result<Outcome, String> {
     #[cfg(windows)]
     {
         let exe =
-            std::env::current_exe().map_err(|e| format!("Lokasi RDM tidak ditemukan: {e}"))?;
-        let install_dir = exe.parent().ok_or("Folder RDM tidak ditemukan.")?;
+            std::env::current_exe().map_err(|e| tr_format!("Lokasi RDM tidak ditemukan: {e}", "RDM path missing: {e}"))?;
+        let install_dir = exe.parent().ok_or(tr("Folder RDM tidak ditemukan.", "RDM folder missing."))?;
         run_at(operation, install_dir, std::time::Duration::from_secs(30)).await
     }
     #[cfg(not(windows))]
     {
         let _ = operation;
-        Err("Integrasi browser ini khusus Windows.".into())
+        Err(tr("Integrasi browser ini khusus Windows.", "Browser integration requires Windows.").into())
     }
 }
 
@@ -247,13 +248,13 @@ pub(crate) async fn run_at(
         helper_command(operation, install_dir, &helper).output(),
     )
     .await
-    .map_err(|_| "Waktu pemeriksaan integrasi habis. Coba cek browser lagi.".to_owned())?
-    .map_err(|e| format!("Helper integrasi tidak bisa dijalankan: {e}"))?;
+    .map_err(|_| tr("Waktu pemeriksaan integrasi habis. Coba cek browser lagi.", "Integration check timed out. Check browsers again.").to_owned())?
+    .map_err(|e| tr_format!("Helper integrasi tidak bisa dijalankan: {e}", "Could not start the integration helper: {e}"))?;
     if !output.status.success() {
         let error = String::from_utf8_lossy(&output.stderr);
         let error: String = error.trim().chars().take(1000).collect();
         return Err(if error.is_empty() {
-            "Helper integrasi gagal. Coba cek browser atau pasang ulang RDM.".into()
+            tr("Helper integrasi gagal. Coba cek browser atau pasang ulang RDM.", "Integration helper failed. Check browsers again or reinstall RDM.").into()
         } else {
             error
         });

@@ -196,7 +196,8 @@ pub async fn handle_bytes<D: Dispatcher>(dispatcher: &D, frame: &[u8]) -> Option
             Ok(folder) => make_success_reply(&request.id, &json!({"folder": folder}).to_string()),
             Err(error) => make_error_payload(&request.id, error),
         }),
-        "add" | "addWithFolder" => {
+        // A host without "addForm" refuses it, so the browser keeps the download.
+        "add" | "addWithFolder" | "addForm" => {
             let payload = request.content.payload.clone().unwrap_or_default();
             let parsed: Result<AddDownloadsRequest, _> = serde_json::from_str(&payload);
             match parsed {

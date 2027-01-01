@@ -11,7 +11,7 @@ use crate::db::DownloadDb;
 use crate::error::{AddError, EngineError};
 use crate::hls_job;
 use crate::http_job::run_job;
-use crate::models::{DownloadItem, DownloadKind, DownloadStatus, PartState, SegmentState};
+use crate::models::{DownloadItem, DownloadKind, DownloadStatus, FormRequest, PartState, SegmentState};
 use crate::queue::{Admission, QueueSettings, QueueSnapshot};
 use crate::settings::EngineConfig;
 
@@ -934,7 +934,7 @@ impl DownloadEngine {
                 "Pilih kualitas video terlebih dahulu.".into(),
             ));
         }
-        self.insert_download(req, policy, None).await
+        self.insert_download(req, policy, None, None).await
     }
 
     pub async fn add_video(
@@ -956,7 +956,26 @@ impl DownloadEngine {
                 "Pilihan video atau lokasi tujuan tidak valid.".into(),
             ));
         }
-        self.insert_download(req, policy, Some(format)).await
+        self.insert_download(req, policy, Some(format), None).await
+    }
+
+    /// Adds a file that answers a submitted form. The form is sent once per start:
+    /// never probed, split or retried, because sending it again may repeat an action.
+    pub async fn add_form(
+        &self,
+        req: NewDownload,
+        body: String,
+        policy: ConflictPolicy,
+    ) -> Result<u64, AddError> {
+        let unnamed = req.name.as_deref().is_none_or(|n| n.trim().is_empty());
+        if req.kind != DownloadKind::Http || body.len() > 1024 * 1024 {
+            return Err(AddError::Storage("Formulir ini tidak didukung.".into()));
+        }
+        if policy == ConflictPolicy::Replace && unnamed {
+            return Err(AddError::Storage("Isi nama file sebelum menimpa.".into()));
+        }
+        let form = FormRequest { body: Some(body.into()) };
+        self.insert_download(req, policy, None, Some(form)).await
     }
 
     async fn insert_download(
@@ -964,6 +983,7 @@ impl DownloadEngine {
         req: NewDownload,
         policy: ConflictPolicy,
         video_format: Option<String>,
+        form: Option<FormRequest>,
     ) -> Result<u64, AddError> {
         // Serialize name selection and insertion across GUI/RPC callers.
         let _add_guard = self.inner.add_lock.lock().await;
@@ -1003,6 +1023,7 @@ impl DownloadEngine {
             video_format,
             video_bytes: 0,
             headers: req.headers,
+            form,
             folder: req.folder,
             name,
             resolve_server_name: req.kind == DownloadKind::Http

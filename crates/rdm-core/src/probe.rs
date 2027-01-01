@@ -136,6 +136,55 @@ mod filename_tests {
     }
 }
 
+async fn require_file(
+    response: reqwest::Response,
+    extra_headers: &BTreeMap<String, String>,
+    url: &str,
+) -> Result<reqwest::Response, EngineError> {
+    match validate_file_response(&response, url) {
+        Ok(()) => Ok(response),
+        Err(EngineError::UnexpectedHtml) => Err(EngineError::UnexpectedHtmlDetail(
+            html_detail(response, extra_headers, url).await,
+        )),
+        Err(error) => Err(error),
+    }
+}
+
+/// Sends a form once and keeps the response: it already carries the file.
+pub async fn submit_form(
+    client: &reqwest::Client,
+    url: &str,
+    extra_headers: &BTreeMap<String, String>,
+    body: &str,
+) -> Result<(ProbeResult, reqwest::Response), EngineError> {
+    let mut request = client.post(url).body(body.to_owned());
+    for (k, v) in extra_headers {
+        if !["host", "range", "content-type", "content-length"].iter().any(|own| k.eq_ignore_ascii_case(own)) {
+            request = request.header(k, v);
+        }
+    }
+    let request = request.header(reqwest::header::CONTENT_TYPE, "application/x-www-form-urlencoded");
+    let response = crate::redirect::send(request)
+        .await
+        .map_err(|e| EngineError::ProbeTransport(crate::redirect::reason(e)))?;
+    let response = require_file(response, extra_headers, url).await?;
+    let status = response.status().as_u16();
+    if !(200..300).contains(&status) || status == 206 {
+        return Err(EngineError::ProbeFailed(status));
+    }
+    let size = response
+        .headers()
+        .get(reqwest::header::CONTENT_LENGTH)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.parse().ok());
+    let filename = response
+        .headers()
+        .get(reqwest::header::CONTENT_DISPOSITION)
+        .and_then(|v| v.to_str().ok())
+        .and_then(disposition_filename);
+    Ok((ProbeResult { filename, size, etag: None, resume_ranges: false }, response))
+}
+
 pub async fn probe(
     client: &reqwest::Client,
     url: &str,
@@ -164,14 +213,7 @@ pub async fn probe(
         ranged.map_err(transport)?
     };
     let status = response.status().as_u16();
-    if let Err(error) = validate_file_response(&response, url) {
-        if matches!(error, EngineError::UnexpectedHtml) {
-            return Err(EngineError::UnexpectedHtmlDetail(
-                html_detail(response, extra_headers, url).await,
-            ));
-        }
-        return Err(error);
-    }
+    let response = require_file(response, extra_headers, url).await?;
 
     let headers = response.headers();
     let filename = headers

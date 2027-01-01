@@ -6,6 +6,33 @@ mod torrent_downloads;
 mod row_interactions;
 
 #[test]
+fn language_changes_live_and_survives_restart() {
+    let dir = std::env::temp_dir().join(format!("rdm-language-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut h = Harness::new();
+    h.app.config_dir_str = dir.display().to_string();
+    h.app.open_settings();
+    h.settle();
+    h.click(("language", true));
+    assert!(painted_text(&h.frame(vec![])).contains("RDM settings"));
+    h.key(egui::Key::Escape);
+    h.settle();
+    assert!(painted_text(&h.frame(vec![])).contains("Add download"));
+    crate::language::load(&dir.join("missing"));
+    assert!(!crate::language::english());
+    crate::language::load(&dir);
+    assert!(crate::language::english());
+    h.click("browser");
+    assert!(painted_text(&h.frame(vec![])).contains("Browser integration"));
+    h.app.open_settings();
+    h.settle();
+    h.click(("language", false));
+    assert!(painted_text(&h.frame(vec![])).contains("Pengaturan RDM"));
+    assert_eq!(std::fs::read_to_string(dir.join("ui-language.txt")).unwrap(), "id");
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn video_probe_discards_stale_results_and_can_retry() {
     let mut state = VideoProbeState::default();
     let first = state.begin();

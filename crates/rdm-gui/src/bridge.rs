@@ -8,6 +8,7 @@
 //! thread. Commands flow the other way through an unbounded tokio channel;
 //! updates scroll back through a plain mpsc (the GUI polls it per frame).
 
+use crate::language::tr;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
@@ -142,7 +143,7 @@ impl Bridge {
         }
         self.cmd_tx
             .send(command)
-            .map_err(|_| "RDM sudah berhenti. Buka aplikasi kembali.".into())
+            .map_err(|_| tr("RDM sudah berhenti. Buka aplikasi kembali.", "RDM has stopped. Reopen the app.").into())
     }
 
     /// Drains queued notices/rows; called each frame.
@@ -338,7 +339,7 @@ async fn run_background<R, F>(
                 let request = browser_request.take().unwrap();
                 let result = match result {
                     Some(Ok(result)) => result,
-                    _ => Err("Pemeriksaan integrasi terhenti. Coba cek browser lagi.".into()),
+                    _ => Err(tr("Pemeriksaan integrasi terhenti. Coba cek browser lagi.", "Integration check interrupted. Check browsers again.").into()),
                 };
                 let _ = tx.send(Update::BrowserIntegration { request, result });
             },
@@ -346,7 +347,7 @@ async fn run_background<R, F>(
                 let request = video_request.take().unwrap();
                 let result = match result {
                     Some(Ok(result)) => result,
-                    _ => Err("Pemeriksaan video terhenti. Coba lagi.".into()),
+                    _ => Err(tr("Pemeriksaan video terhenti. Coba lagi.", "Video check interrupted. Try again.").into()),
                 };
                 let _ = tx.send(Update::VideoProbe { request, result });
                 ctx.request_repaint_of(eframe::egui::ViewportId::ROOT);
@@ -357,24 +358,24 @@ async fn run_background<R, F>(
                     if let Command::VideoProbe { request, url } = cmd {
                         if video_request.is_some() {
                             let _ = tx.send(Update::VideoProbe { request,
-                                result: Err("Pemeriksaan video masih berjalan. Tunggu sampai selesai.".into()) });
+                                result: Err(tr("Pemeriksaan video masih berjalan. Tunggu sampai selesai.", "A video check is already in progress. Wait for it to finish.").into()) });
                         } else if let Ok(executable) = std::env::current_exe() {
                             if let Some(dir) = executable.parent() {
                                 let executable = rdm_core::video_probe::bundled_executable(dir);
                                 video_request = Some(request);
                                 video_jobs.spawn(async move { rdm_core::video_probe::probe(&executable, &url).await });
                             } else {
-                                let _ = tx.send(Update::VideoProbe { request, result: Err("Lokasi aplikasi tidak tersedia.".into()) });
+                                let _ = tx.send(Update::VideoProbe { request, result: Err(tr("Lokasi aplikasi tidak tersedia.", "Application path unavailable.").into()) });
                             }
                         } else {
-                            let _ = tx.send(Update::VideoProbe { request, result: Err("Lokasi aplikasi tidak tersedia.".into()) });
+                            let _ = tx.send(Update::VideoProbe { request, result: Err(tr("Lokasi aplikasi tidak tersedia.", "Application path unavailable.").into()) });
                         }
                         continue;
                     }
                     if let Command::BrowserIntegration { request, operation } = cmd {
                         if browser_request.is_some() {
                             let _ = tx.send(Update::BrowserIntegration { request,
-                                result: Err("Proses integrasi masih berjalan. Tunggu sampai selesai.".into()) });
+                                result: Err(tr("Proses integrasi masih berjalan. Tunggu sampai selesai.", "Integration is in progress. Wait for it to finish.").into()) });
                         } else {
                             browser_request = Some(request);
                             browser_jobs.spawn(run_browser(operation));
@@ -385,7 +386,7 @@ async fn run_background<R, F>(
                         match engine.add(new.clone()).await {
                             Ok(_) => {},
                             Err(rdm_core::AddError::FileExists(path)) => { let _ = tx.send(Update::Conflict { request: new, path }); },
-                            Err(e) => { let _ = tx.send(Update::Notice(format!("Gagal menambah unduhan: {e}"))); },
+                            Err(e) => { let _ = tx.send(Update::Notice(tr_format!("Gagal menambah unduhan: {e}", "Could not add download: {e}"))); },
                         }
                         continue;
                     }
@@ -422,33 +423,33 @@ async fn apply(
 ) -> Option<Update> {
     let notice = match cmd {
         Command::AddVideo(new, format) => Some(match engine.add_video(new, format, rdm_core::ConflictPolicy::Numbered).await {
-            Ok(id) => format!("Video ditambahkan dengan ID {id}."),
-            Err(e) => format!("Gagal menambah video: {e}"),
+            Ok(id) => tr_format!("Video ditambahkan dengan ID {id}.", "Added video with ID {id}."),
+            Err(e) => tr_format!("Gagal menambah video: {e}", "Could not add video: {e}"),
         }),
         Command::AddResolved(new, policy) => engine
             .add_with_policy(new, policy)
             .await
             .err()
-            .map(|e| format!("Gagal menyelesaikan konflik: {e}")),
+            .map(|e| tr_format!("Gagal menyelesaikan konflik: {e}", "Could not resolve conflict: {e}")),
         Command::Add(new) => match engine.add(new).await {
             Ok(_id) => None,
-            Err(e) => Some(format!("Gagal menambah unduhan: {e}")),
+            Err(e) => Some(tr_format!("Gagal menambah unduhan: {e}", "Could not add download: {e}")),
         },
         Command::Start(id) => engine
             .start(id)
             .await
             .err()
-            .map(|e| format!("mulai #{id}: {e}")),
+            .map(|e| tr_format!("mulai #{id}: {e}", "Start #{id}: {e}")),
         Command::Pause(id) => engine
             .pause_checked(id)
             .await
             .err()
-            .map(|e| format!("Jeda #{id}: {e}")),
+            .map(|e| tr_format!("Jeda #{id}: {e}", "Pause #{id}: {e}")),
         Command::StartQueue => engine
             .start_queue()
             .await
             .err()
-            .map(|e| format!("Mulai antrean: {e}")),
+            .map(|e| tr_format!("Mulai antrean: {e}", "Start queue: {e}")),
         Command::PauseQueue => {
             engine.pause_queue().await;
             None
@@ -457,36 +458,36 @@ async fn apply(
             .configure_queue(active, threads)
             .await
             .err()
-            .map(|e| format!("Antrean: {e}")),
+            .map(|e| tr_format!("Antrean: {e}", "Queue: {e}")),
         Command::ReorderQueue(order) => engine
             .reorder_queue(order)
             .await
             .err()
-            .map(|e| format!("Urutan antrean: {e}")),
+            .map(|e| tr_format!("Urutan antrean: {e}", "Queue order: {e}")),
         Command::SetConnections(id, threads) => engine
             .set_connections(id, threads)
             .await
             .err()
-            .map(|e| format!("Koneksi #{id}: {e}")),
+            .map(|e| tr_format!("Koneksi #{id}: {e}", "Connections #{id}: {e}")),
         Command::Remove(id, delete_file) => engine
             .remove(id, delete_file)
             .await
             .err()
-            .map(|e| format!("hapus #{id}: {e}")),
+            .map(|e| tr_format!("hapus #{id}: {e}", "Remove #{id}: {e}")),
         Command::ApplySettings(settings) => {
             if let Err(e) = config::save_settings(config_dir, &settings) {
-                return Some(Update::Notice(format!("simpan pengaturan: {e}")));
+                return Some(Update::Notice(tr_format!("simpan pengaturan: {e}", "Save settings: {e}")));
             }
             let notice = integration
                 .restart(&settings, integration_port.clone())
                 .await;
-            notice.or_else(|| Some("Pengaturan disimpan. Perubahan folder bawaan berlaku setelah aplikasi dibuka ulang.".into()))
+            notice.or_else(|| Some(tr("Pengaturan disimpan. Perubahan folder bawaan berlaku setelah aplikasi dibuka ulang.", "Settings saved. Reopen RDM to use the new default folder.").into()))
         }
         Command::OpenFile(id) => {
             let result = match completed_file(engine, id).await {
                 Ok(path) => tokio::task::spawn_blocking(move || open_file(&path))
                     .await
-                    .unwrap_or_else(|_| Err("Pembukaan file terhenti. Coba buka file lagi.".into())),
+                    .unwrap_or_else(|_| Err(tr("Pembukaan file terhenti. Coba buka file lagi.", "Opening the file was interrupted. Try again.").into())),
                 Err(error) => Err(error),
             };
             return Some(Update::FileOpenResult { id, result });
@@ -494,7 +495,7 @@ async fn apply(
         Command::OpenFolder(path) => {
             #[cfg(windows)]
             if let Err(e) = std::process::Command::new("explorer.exe").arg(path).spawn() {
-                return Some(Update::Notice(format!("Tidak bisa membuka folder: {e}")));
+                return Some(Update::Notice(tr_format!("Tidak bisa membuka folder: {e}", "Could not open folder: {e}")));
             }
             None
         }
@@ -504,18 +505,18 @@ async fn apply(
 }
 
 async fn completed_file(engine: &DownloadEngine, id: u64) -> Result<PathBuf, String> {
-    let item = engine.item(id).await.ok_or("Unduhan sudah tidak ada di daftar.")?;
+    let item = engine.item(id).await.ok_or(tr("Unduhan sudah tidak ada di daftar.", "The download is no longer in the list."))?;
     if item.status != DownloadStatus::Completed {
-        return Err("File belum selesai diunduh. Tunggu status Selesai sebelum membukanya.".into());
+        return Err(tr("File belum selesai diunduh. Tunggu status Selesai sebelum membukanya.", "Wait for the download to finish before opening the file.").into());
     }
     let mut parts = std::path::Path::new(&item.name).components();
     if !matches!(parts.next(), Some(std::path::Component::Normal(_))) || parts.next().is_some() {
-        return Err("Nama file tersimpan tidak valid. Periksa lokasi lewat Detail.".into());
+        return Err(tr("Nama file tersimpan tidak valid. Periksa lokasi lewat Detail.", "Invalid saved file name. Check the path in Details.").into());
     }
     let path = std::path::absolute(item.folder.join(&item.name))
-        .map_err(|_| "Lokasi file tidak dapat dibaca. Periksa lokasi lewat Detail.")?;
+        .map_err(|_| tr("Lokasi file tidak dapat dibaca. Periksa lokasi lewat Detail.", "Cannot read the file path. Check the path in Details."))?;
     if !path.is_file() {
-        return Err("File tidak ditemukan atau bukan berkas. Periksa lokasi lewat Buka folder.".into());
+        return Err(tr("File tidak ditemukan atau bukan berkas. Periksa lokasi lewat Buka folder.", "File missing or invalid. Select Open folder to check its location.").into());
     }
     Ok(path)
 }
@@ -526,7 +527,7 @@ pub(crate) fn open_file(path: &std::path::Path) -> Result<(), String> {
     use windows_sys::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL};
     let mut file: Vec<u16> = path.as_os_str().encode_wide().collect();
     if file.contains(&0) {
-        return Err("Lokasi file tidak valid.".into());
+        return Err(tr("Lokasi file tidak valid.", "Invalid file path.").into());
     }
     file.push(0);
     let verb = [b'o' as u16, b'p' as u16, b'e' as u16, b'n' as u16, 0];
@@ -536,7 +537,7 @@ pub(crate) fn open_file(path: &std::path::Path) -> Result<(), String> {
             std::ptr::null(), std::ptr::null(), SW_SHOWNORMAL)
     } as isize;
     if result <= 32 {
-        Err(format!("Windows tidak bisa membuka file (kode {result}). Periksa aplikasi bawaan atau gunakan Buka folder."))
+        Err(tr_format!("Windows tidak bisa membuka file (kode {result}). Periksa aplikasi bawaan atau gunakan Buka folder.", "Windows could not open the file (code {result}). Check the default app or select Open folder."))
     } else {
         Ok(())
     }
@@ -544,7 +545,7 @@ pub(crate) fn open_file(path: &std::path::Path) -> Result<(), String> {
 
 #[cfg(not(windows))]
 pub(crate) fn open_file(_path: &std::path::Path) -> Result<(), String> {
-    Err("Buka file tersedia pada Windows. Gunakan lokasi file di Detail.".into())
+    Err(tr("Buka file tersedia pada Windows. Gunakan lokasi file di Detail.", "Open file requires Windows. Find the path in Details.").into())
 }
 
 /// Snapshot all engine items (row without speed data).
@@ -620,8 +621,7 @@ impl IntegrationHandle {
                 }
                 Err(e) => {
                     integration_port.store(INTEGRATION_DISABLED, Ordering::SeqCst);
-                    return Some(format!(
-                        "API integrasi gagal aktif di port {}: {e}. Periksa port di pengaturan RDM.",
+                    return Some(tr_format!("API integrasi gagal aktif di port {}: {e}. Periksa port di pengaturan RDM.", "Could not start the integration API on port {}: {e}. Check the port in RDM settings.",
                         settings.port
                     ));
                 }

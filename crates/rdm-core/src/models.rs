@@ -46,6 +46,14 @@ impl DownloadKind {
     }
 }
 
+/// Marks a download that answers a submitted form (POST, URL-encoded).
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct FormRequest {
+    /// Form fields can hold passwords or tokens, so they are never written to disk.
+    #[serde(skip)]
+    pub body: Option<std::sync::Arc<str>>,
+}
+
 /// One download item. Holds the persisted fields.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct DownloadItem {
@@ -60,6 +68,8 @@ pub struct DownloadItem {
     /// Extra request headers (case preserved as supplied).
     #[serde(default)]
     pub headers: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub form: Option<FormRequest>,
     pub folder: PathBuf,
     pub name: String,
     /// Resolve a missing caller name once, before creating any output.

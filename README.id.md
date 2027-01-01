@@ -7,20 +7,26 @@
 [![Release](https://img.shields.io/github/v/release/tarothejungle/reverse-download-manager)](https://github.com/tarothejungle/reverse-download-manager/releases/latest)
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
 
-Download manager untuk Windows, dibuat dengan Rust.
+Reverse Download Manager (RDM) adalah pengelola unduhan untuk Windows yang dibuat dengan Rust. Bahasa bawaannya Indonesia. Mulai versi 0.2.60, pilih **Pengaturan → Bahasa / Language → English** untuk beralih ke bahasa Inggris. RDM menyimpan pilihan Anda.
 
 ## Fitur
 
-- Unduhan multi-koneksi yang bisa dijeda dan dilanjutkan
-- File torrent dan magnet link
-- Video YouTube dan streaming `.m3u8`
-- Tangkap unduhan dari Chrome, Edge, dan Brave
+- Atur antrean dan batas koneksi unduhan HTTP dan HTTPS. Unduhan bisa dilanjutkan jika server mendukungnya.
+- Pilih kualitas video YouTube atau unduh audionya saja. RDM juga mendukung playlist media HLS `.m3u8` tanpa enkripsi dengan segmen MPEG-TS.
+- Periksa file `.torrent` dan tautan magnet di panel torrent terpisah sebelum mengizinkan koneksi ke pengguna lain.
+- Tangkap unduhan dari Chrome, Edge, dan Brave. Periksa nama file dan folder sebelum mengirim unduhan ke RDM.
+
+### Memilih dan menghapus unduhan
+
+Di daftar HTTP/HLS, centang file pertama, lalu tahan **Shift** dan klik kotak centang file terakhir. RDM memilih seluruh rentang ke atas atau ke bawah sesuai urutan yang tampil. Baris yang tersembunyi oleh filter tidak ikut dipilih.
+
+Centang satu atau beberapa unduhan, lalu tekan **Delete** atau klik **Hapus…** untuk meninjau daftar yang akan dihapus. Jika Anda mengeklik isi baris, **Delete** hanya menargetkan baris itu, meskipun ada centang lain. Tekan **Esc** untuk membatalkan. File tetap tersimpan di disk kecuali Anda memilih untuk menghapusnya juga.
 
 ## Instalasi
 
-1. Ambil installer dari [rilis terbaru](https://github.com/tarothejungle/reverse-download-manager/releases/latest). Butuh Windows 10 atau 11 64-bit.
-2. Jalankan. SmartScreen mungkin menampilkan peringatan karena filenya belum punya tanda tangan digital.
-3. Pasang ekstensi browser di bawah ini.
+1. Unduh installer `.exe` dari [rilis terbaru](https://github.com/tarothejungle/reverse-download-manager/releases/latest). RDM memerlukan Windows 10 atau 11 64-bit.
+2. Jalankan installer. Alat pendukung video sudah disertakan sehingga pemasangan bisa dilakukan secara offline. SmartScreen mungkin menampilkan peringatan karena installer belum ditandatangani secara digital.
+3. Untuk integrasi browser, ikuti langkah di bawah. Jika ekstensi sudah terpasang, muat ulang ekstensi setelah memperbarui RDM, lalu muat ulang tab yang terbuka.
 
 ### Ekstensi browser
 
@@ -33,11 +39,17 @@ Di menu Start, buka **Folder ekstensi browser**. Isinya satu folder untuk tiap b
 | Brave | `brave://extensions` | Langkah sama, pilih `Brave` |
 | Firefox | `about:debugging#/runtime/this-firefox` | Klik **Load Temporary Add-on**, pilih `Firefox/manifest.json` |
 
-Firefox mendukung YouTube dan menu klik kanan, tetapi belum bisa menangkap unduhan otomatis. Add-on dilepas saat browser ditutup, jadi perlu dimuat lagi.
+Di Chrome, Edge, atau Brave, buka popup RDM dan pilih **Cek ulang**. Pastikan muncul **Terhubung ke RDM**. Pilih **Indonesia** atau **English** di samping logo RDM. Pada browser yang mendukung ikon di daftar bahasa, bendera juga muncul di samping pilihan aktif. Ekstensi menyimpan bahasa secara terpisah dari aplikasi. Muat ulang tab yang terbuka agar bahasa panel media ikut berubah. Gunakan sakelar matahari dan bulan di kanan atas untuk beralih antara tema terang dan gelap.
+
+Izinkan penangkapan hanya di situs yang Anda percaya. Aktifkan satu penangkap unduhan saja agar file tidak diunduh dua kali. Saat mengirim unduhan HTTPS, ekstensi dapat meminta izin untuk memakai sesi browser di situs tujuan.
+
+**Unduhan formulir (POST):** Memilih **Unduh lewat RDM** akan mengirim ulang formulir. Jika pengiriman ulang bisa menggandakan pembayaran, pesanan, atau permintaan kode, lanjutkan di browser. RDM menyimpan isi formulir di memori saja. Setelah RDM ditutup, mulai lagi unduhan ini dari situs asal. Formulir yang mengunggah file tetap ditangani browser.
+
+Firefox mendukung YouTube dan menu klik kanan. Keduanya tampil dalam bahasa Inggris jika Firefox memakai bahasa Inggris. Untuk bahasa lain, RDM memakai bahasa Indonesia. Penangkapan otomatis belum tersedia. Muat kembali add-on sementara setiap kali membuka ulang Firefox.
 
 ## Build dari source
 
-Butuh [Rust](https://rustup.rs) beserta MSVC build tools.
+Pasang [Rust](https://rustup.rs) beserta perangkat kompilasi Windows yang sesuai (MSVC atau GNU).
 
 ```powershell
 git clone https://github.com/tarothejungle/reverse-download-manager.git

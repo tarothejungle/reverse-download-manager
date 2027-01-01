@@ -17,7 +17,7 @@ async function linkBatchMessage(message, sender) {
   if (message.action === 'links:open') {
     const source = await captureSource(sender);
     const items = (Array.isArray(message.items) ? message.items.slice(0, 500) : []).map(linkBatchItem).filter(Boolean);
-    if (!items.length) throw new Error('Tidak ada tautan yang bisa dipilih.');
+    if (!items.length) throw new Error(tr('Tidak ada tautan yang bisa dipilih.', 'No links available to select.'));
     const stored = await chrome.storage.session.get(null);
     const stale = Object.keys(stored).filter(key => key.startsWith('links:') && stored[key].expires <= Date.now());
     if (stale.length) await chrome.storage.session.remove(stale);
@@ -31,12 +31,12 @@ async function linkBatchMessage(message, sender) {
   const key = linkBatchKey(message.token);
   return updateCapture(key, async () => {
     const entry = (await chrome.storage.session.get(key))[key];
-    if (!entry || entry.expires <= Date.now()) throw new Error('Daftar sudah berakhir. Buka lagi dari halaman sumber.');
+    if (!entry || entry.expires <= Date.now()) throw new Error(tr('Daftar sudah berakhir. Buka lagi dari halaman sumber.', 'This list has expired. Reopen it from the original page.'));
     if (message.action === 'links:get') return { ok: true, source: new URL(entry.source).hostname, items: entry.items };
     if (message.action !== 'links:add') throw new Error('Aksi tidak dikenal.');
     const item = Number.isInteger(message.index) ? entry.items[message.index] : undefined;
-    if (!item) throw new Error('Tautan tidak ada di daftar.');
-    if (item.state) throw new Error('Tautan ini pernah dikirim. Periksa RDM.');
+    if (!item) throw new Error(tr('Tautan tidak ada di daftar.', 'This link is missing from the list.'));
+    if (item.state) throw new Error(tr('Tautan ini pernah dikirim. Periksa RDM.', 'This link was already sent. Check RDM.'));
     const save = state => { item.state = state; return chrome.storage.session.set({ [key]: entry }); };
     // Saved before sending: a stopped worker must not lead to a second copy.
     await save('uncertain');

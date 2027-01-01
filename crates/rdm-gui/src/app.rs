@@ -10,6 +10,7 @@ mod torrent_list;
 mod views;
 mod torrent_view;
 
+use crate::language::tr;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -22,16 +23,21 @@ use crate::theme::{self, Action, Palette};
 use rdm_core::{DownloadStatus, QueueSnapshot};
 use rdm_server::config::IntegrationSettings;
 
-const FILTERS: [(usize, &str); 6] = [
-    (0, "Semua"),
-    (1, "Aktif"),
-    (2, "Dijeda"),
-    (3, "Selesai"),
-    (4, "Gagal"),
-    (5, "Torrent"),
-];
 const MAX_PROGRESS_WINDOWS: usize = 10;
-const SORTS: [&str; 4] = ["Terbaru", "Terlama", "Nama A-Z", "Ukuran terbesar"];
+
+fn filters() -> [&'static str; 6] {
+    [
+        tr("Semua", "All"), tr("Aktif", "Active"), tr("Dijeda", "Paused"),
+        tr("Selesai", "Completed"), tr("Gagal", "Failed"), "Torrent",
+    ]
+}
+
+fn sorts() -> [&'static str; 4] {
+    [
+        tr("Terbaru", "Newest"), tr("Terlama", "Oldest"),
+        tr("Nama A-Z", "Name A–Z"), tr("Ukuran terbesar", "Largest first"),
+    ]
+}
 
 fn download_urls(text: &str) -> Result<Vec<String>, &'static str> {
     let urls: Vec<String> = text
@@ -41,25 +47,25 @@ fn download_urls(text: &str) -> Result<Vec<String>, &'static str> {
         .map(str::to_owned)
         .collect();
     if urls.is_empty() {
-        return Err("Masukkan minimal satu URL.");
+        return Err(tr("Masukkan minimal satu URL.", "Enter at least one URL."));
     }
     if urls.len() > 100 {
-        return Err("Maksimum 100 URL per kiriman.");
+        return Err(tr("Maksimum 100 URL per kiriman.", "Enter up to 100 URLs at a time."));
     }
     for text in &urls {
         let prefix = text.to_ascii_lowercase();
         if !(prefix.starts_with("https://") || prefix.starts_with("http://"))
             || text.chars().any(|c| c.is_whitespace() || c.is_control())
         {
-            return Err("Satu URL HTTP/HTTPS per baris; spasi dalam URL harus di-encode.");
+            return Err(tr("Satu URL HTTP/HTTPS per baris; spasi dalam URL harus di-encode.", "Enter one HTTP or HTTPS URL per line. Encode spaces in URLs."));
         }
         let parsed =
-            url::Url::parse(text).map_err(|_| "URL tidak valid. Periksa alamat dan portnya.")?;
+            url::Url::parse(text).map_err(|_| tr("URL tidak valid. Periksa alamat dan portnya.", "Invalid URL. Check the address and port."))?;
         if parsed.host_str().is_none() {
-            return Err("URL harus memiliki nama host.");
+            return Err(tr("URL harus memiliki nama host.", "URLs must include a host name."));
         }
         if !parsed.username().is_empty() || parsed.password().is_some() {
-            return Err("Jangan sertakan username atau password dalam URL. Sesi Drive dikirim lewat ekstensi.");
+            return Err(tr("Jangan sertakan username atau password dalam URL. Sesi Drive dikirim lewat ekstensi.", "Keep usernames and passwords out of URLs. Use the extension for Drive sessions."));
         }
     }
     Ok(urls)
@@ -80,6 +86,7 @@ pub struct App {
     rows_loaded: bool,
     progress: BTreeMap<u64, progress::ProgressWindow>,
     selected: BTreeSet<u64>,
+    selection_anchor: Option<u64>,
     details_id: Option<u64>,
     row_menu: egui::menu::MenuRootManager,
     notice: Option<String>,
@@ -303,6 +310,7 @@ impl App {
             rows_loaded: false,
             progress: BTreeMap::new(),
             selected: BTreeSet::new(),
+            selection_anchor: None,
             details_id: None,
             row_menu: Default::default(),
             notice: None,
@@ -345,8 +353,8 @@ impl App {
     fn integration_display(&self) -> String {
         match self.bridge.integration_port.load(Ordering::SeqCst) {
             port if port >= 0 => format!("API 127.0.0.1:{port}"),
-            rdm_server::rpc::INTEGRATION_DISABLED => "API nonaktif".into(),
-            _ => "Menghubungkan API…".into(),
+            rdm_server::rpc::INTEGRATION_DISABLED => tr("API nonaktif", "API off").into(),
+            _ => tr("Menghubungkan API…", "Connecting to API…").into(),
         }
     }
 
@@ -437,7 +445,7 @@ impl App {
                         self.add_video_tab = true;
                         self.video_url = url;
                     } else {
-                        self.notice = Some("Tutup dialog aktif, lalu kirim ulang video dari browser.".into());
+                        self.notice = Some(tr("Tutup dialog aktif, lalu kirim ulang video dari browser.", "Close the current dialog, then send the video again from your browser.").into());
                     }
                 }
                 Update::Added(id) => {
@@ -457,6 +465,7 @@ impl App {
                     });
                     self.rows_loaded = true;
                     self.selected.retain(|id| rows.iter().any(|r| r.id == *id));
+                    self.selection_anchor = self.selection_anchor.filter(|id| self.selected.contains(id));
                     if self
                         .details_id
                         .is_some_and(|id| !rows.iter().any(|r| r.id == id))
@@ -716,7 +725,7 @@ impl App {
                         ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
                     }
                 }
-                Err(error) => self.notice = Some(format!("Ikon tray tidak tersedia: {error}")),
+                Err(error) => self.notice = Some(tr_format!("Ikon tray tidak tersedia: {error}", "Tray icon unavailable: {error}")),
             }
         }
         let actions = self
@@ -788,7 +797,7 @@ fn source_host(url: &str) -> String {
     url::Url::parse(url)
         .ok()
         .and_then(|url| url.host_str().map(str::to_owned))
-        .unwrap_or_else(|| "sumber tidak dikenal".into())
+        .unwrap_or_else(|| tr("sumber tidak dikenal", "unknown source").into())
 }
 
 fn fmt_finished<Tz: chrono::TimeZone>(
@@ -796,17 +805,17 @@ fn fmt_finished<Tz: chrono::TimeZone>(
     now: chrono::DateTime<Tz>,
 ) -> String {
     use chrono::{Datelike, Timelike};
-    const MONTHS: [&str; 12] = [
-        "Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des",
+    let months = [
+        "Jan", "Feb", "Mar", "Apr", tr("Mei", "May"), "Jun", "Jul", tr("Agu", "Aug"), "Sep", tr("Okt", "Oct"), "Nov", tr("Des", "Dec"),
     ];
-    let clock = format!("{:02}.{:02}", at.hour(), at.minute());
+    let clock = tr_format!("{:02}.{:02}", "{:02}:{:02}", at.hour(), at.minute());
     let (day, today) = (at.date_naive(), now.date_naive());
     if day == today {
-        format!("Hari ini {clock}")
+        tr_format!("Hari ini {clock}", "Today {clock}")
     } else if Some(day) == today.pred_opt() {
-        format!("Kemarin {clock}")
+        tr_format!("Kemarin {clock}", "Yesterday {clock}")
     } else {
-        format!("{} {} {}, {clock}", day.day(), MONTHS[day.month0() as usize], day.year())
+        format!("{} {} {}, {clock}", day.day(), months[day.month0() as usize], day.year())
     }
 }
 
@@ -825,7 +834,7 @@ fn redact_urls(text: &str) -> String {
         let end = rest
             .find(|c: char| c.is_whitespace() || matches!(c, ')' | ']' | '\'' | '"'))
             .unwrap_or(rest.len());
-        result.push_str("[URL disembunyikan]");
+        result.push_str(tr("[URL disembunyikan]", "[URL hidden]"));
         rest = &rest[end..];
     }
     result.push_str(rest);
@@ -849,14 +858,14 @@ fn fmt_bytes(bytes: u64) -> String {
 
 fn fmt_eta(eta: Option<Duration>) -> String {
     match eta {
-        None => "belum diketahui".into(),
+        None => tr("belum diketahui", "unknown").into(),
         Some(d) => {
             let seconds = d.as_secs();
             let hours = seconds / 3600;
             let minutes = (seconds % 3600) / 60;
             let seconds = seconds % 60;
             if hours > 0 {
-                format!("{hours}j {minutes:02}m")
+                tr_format!("{hours}j {minutes:02}m", "{hours}h {minutes:02}m")
             } else if minutes > 0 {
                 format!("{minutes}m {seconds:02}s")
             } else {

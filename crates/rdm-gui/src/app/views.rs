@@ -300,7 +300,7 @@ impl App {
             if theme::icon_button(ui, "theme", icon, label, true, Action::Normal).clicked() {
                 self.cycle_theme();
             }
-            if theme::icon_button(ui, "settings", &icons.settings, "Pengaturan", true, Action::Normal).clicked() {
+            if theme::icon_button(ui, "settings", &icons.settings, tr("Pengaturan", "Settings"), true, Action::Normal).clicked() {
                 self.open_settings();
             }
             let browser = theme::icon_button(ui, "browser", &icons.browser, "Browser", true, Action::Normal);
@@ -348,7 +348,7 @@ impl App {
 
     fn categories(&mut self, ui: &mut egui::Ui, width: Option<f32>) {
         let icons = icons::Icons::of(ui.ctx());
-        for (index, label) in FILTERS {
+        for (index, label) in filters().into_iter().enumerate() {
             let icon = [&icons.all, &icons.down, &icons.pause, &icons.check, &icons.warn, &icons.torrent][index];
             let current = !self.browser_page && self.filter == index;
             let count = self.filter_count(index);
@@ -365,7 +365,7 @@ impl App {
             ui, "browser", &icons.browser, "Browser", None, Some(self.browser_page), Some(width),
         );
         self.browser_entry(browser);
-        if theme::nav_item(ui, "settings", &icons.settings, "Pengaturan", None, None, Some(width)).clicked() {
+        if theme::nav_item(ui, "settings", &icons.settings, tr("Pengaturan", "Settings"), None, None, Some(width)).clicked() {
             self.open_settings();
         }
         let (icon, label) = self.theme_look(&icons);
@@ -389,11 +389,11 @@ impl App {
         (
             if self.dark { &icons.moon } else { &icons.sun },
             if self.system_theme {
-                "Tema: sistem"
+                tr("Tema: sistem", "Theme: system")
             } else if self.dark {
-                "Tema: gelap"
+                tr("Tema: gelap", "Theme: dark")
             } else {
-                "Tema: terang"
+                tr("Tema: terang", "Theme: light")
             },
         )
     }
@@ -414,7 +414,7 @@ impl App {
             std::path::Path::new(&self.config_dir_str).join("ui-theme.txt"),
             choice,
         ) {
-            self.notice = Some(format!("Tema belum tersimpan: {error}"));
+            self.notice = Some(tr_format!("Tema belum tersimpan: {error}", "Could not save theme: {error}"));
         }
     }
 
@@ -423,27 +423,27 @@ impl App {
         let queue = self.queue.as_ref()?;
         let enabled = !queue.shutting_down;
         Some(if queue.running && queue.last_error.is_none() {
-            ("queue-pause", "Jeda antrean", enabled, Command::PauseQueue)
+            ("queue-pause", tr("Jeda antrean", "Pause queue"), enabled, Command::PauseQueue)
         } else if queue.settings.order.is_empty() {
-            ("queue-start", "Mulai antrean", enabled, Command::StartQueue)
+            ("queue-start", tr("Mulai antrean", "Start queue"), enabled, Command::StartQueue)
         } else {
-            ("queue-start", "Lanjutkan antrean", enabled, Command::StartQueue)
+            ("queue-start", tr("Lanjutkan antrean", "Resume queue"), enabled, Command::StartQueue)
         })
     }
 
     fn queue_state_text(&self) -> String {
         let Some(queue) = &self.queue else {
-            return "Memuat antrean…".into();
+            return tr("Memuat antrean…", "Loading queue…").into();
         };
         let waiting = queue.settings.order.iter().filter(|id| !queue.active.contains(id)).count();
         if queue.shutting_down {
-            "Antrean sedang ditutup".into()
+            tr("Antrean sedang ditutup", "Closing queue").into()
         } else if queue.running || !queue.active.is_empty() {
-            format!("{} aktif, {waiting} menunggu", queue.active.len())
+            tr_format!("{} aktif, {waiting} menunggu", "{} active, {waiting} waiting", queue.active.len())
         } else if waiting > 0 {
-            format!("Dijeda, {waiting} menunggu")
+            tr_format!("Dijeda, {waiting} menunggu", "Paused, {waiting} waiting")
         } else {
-            "Antrean kosong".into()
+            tr("Antrean kosong", "Queue empty").into()
         }
     }
 
@@ -530,7 +530,7 @@ impl App {
                     let text = redact_urls(&text);
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         let icons = icons::Icons::of(ui.ctx());
-                        if theme::icon_button(ui, "dismiss-notice", &icons.close, "Tutup catatan", true, Action::Normal).clicked() {
+                        if theme::icon_button(ui, "dismiss-notice", &icons.close, tr("Tutup catatan", "Dismiss message"), true, Action::Normal).clicked() {
                             self.notice = None;
                         }
                         ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
@@ -567,8 +567,8 @@ impl App {
         self.torrent_review_ui(ui);
         let rows = self.filtered_rows();
         let torrents = self.filtered_torrents();
-        for row in &rows {
-            keyed(ui, egui::Id::new(("download-row", row.id)), |ui| self.row_ui(ui, row));
+        for (index, row) in rows.iter().enumerate() {
+            keyed(ui, egui::Id::new(("download-row", row.id)), |ui| self.row_ui(ui, &rows, index));
         }
         for row in &torrents {
             keyed(ui, egui::Id::new(("torrent-row", row.id)), |ui| self.torrent_list_row(ui, row));
@@ -578,17 +578,17 @@ impl App {
             return;
         }
         if !self.rows_loaded {
-            placeholder(ui, "Memuat daftar unduhan…", "Membaca unduhan dan antrean yang tersimpan di perangkat ini.");
+            placeholder(ui, tr("Memuat daftar unduhan…", "Loading downloads…"), tr("Membaca unduhan dan antrean yang tersimpan di perangkat ini.", "Reading downloads and the queue saved on this device."));
         } else if !self.rows.is_empty() || !self.torrent.rows().is_empty() {
-            placeholder(ui, "Tidak ada yang cocok", "Ubah kata pencarian atau lihat semua unduhan. File yang sudah dicentang tetap terpilih.");
-            if centered_button(ui, "reset-filter", None, "Tampilkan semua", Action::Normal) {
+            placeholder(ui, tr("Tidak ada yang cocok", "No matches"), tr("Ubah kata pencarian atau lihat semua unduhan. File yang sudah dicentang tetap terpilih.", "Try a different search or show all downloads. Checked files will stay selected."));
+            if centered_button(ui, "reset-filter", None, tr("Tampilkan semua", "Show all"), Action::Normal) {
                 self.search.clear();
                 self.filter = 0;
             }
         } else {
             let icons = icons::Icons::of(ui.ctx());
-            placeholder(ui, "Belum ada unduhan", "Tempel tautan file, video, atau magnet untuk mulai.");
-            if centered_button(ui, "empty-add", Some(&icons.plus), "Tambah unduhan", Action::Primary) {
+            placeholder(ui, tr("Belum ada unduhan", "No downloads yet"), tr("Tempel tautan file, video, atau magnet untuk mulai.", "Paste a file, video or magnet link to get started."));
+            if centered_button(ui, "empty-add", Some(&icons.plus), tr("Tambah unduhan", "Add download"), Action::Primary) {
                 self.open_add();
             }
         }
@@ -668,9 +668,9 @@ impl App {
         let p = Palette::of(ui);
         egui::Frame::none().fill(p.tint).rounding(8.0).inner_margin(12.0).show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.label(theme::title("Antrean terhenti: penyimpanan gagal", 14.0).color(p.danger));
+            ui.label(theme::title(tr("Antrean terhenti: penyimpanan gagal", "Queue stopped: could not save changes"), 14.0).color(p.danger));
             ui.add(egui::Label::new(redact_urls(&error)).wrap());
-            theme::hint(ui, "Perbaiki penyimpanan, lalu klik Lanjutkan antrean. Item gagal tidak diulang otomatis; gunakan Coba ulang.");
+            theme::hint(ui, tr("Perbaiki penyimpanan, lalu klik Lanjutkan antrean. Item gagal tidak diulang otomatis; gunakan Coba ulang.", "Check storage, then select Resume queue. Select Retry for each failed download."));
         });
         ui.add_space(8.0);
     }
@@ -680,26 +680,26 @@ impl App {
             return;
         };
         if self.queue_limits_open {
-            egui::Window::new("Batas antrean").id(egui::Id::new("queue-limits-window"))
+            egui::Window::new(tr("Batas antrean", "Queue limits")).id(egui::Id::new("queue-limits-window"))
                     .collapsible(false).resizable(false).default_width(320.0).constrain(true).show(ctx, |ui| {
                 ui.set_max_width((ui.ctx().screen_rect().width() - 48.0).clamp(180.0, 420.0));
                 ui.add_space(12.0);
                 ui.separator();
                 ui.horizontal_wrapped(|ui| {
-                    let label = ui.label("Batas unduhan aktif");
+                    let label = ui.label(tr("Batas unduhan aktif", "Maximum active downloads"));
                     let response = ui.add(egui::DragValue::new(&mut self.queue_active_edit).range(1..=32)).labelled_by(label.id);
                     theme::track(ui.ctx(), "queue-active-input", &response);
-                    let label = ui.label("Koneksi bawaan per unduhan");
+                    let label = ui.label(tr("Koneksi bawaan per unduhan", "Default connections per download"));
                     let response = ui.add(egui::DragValue::new(&mut self.queue_threads_edit).range(1..=32)).labelled_by(label.id);
                     theme::track(ui.ctx(), "queue-threads-input", &response);
                     let dirty = self.queue_active_edit != queue.settings.max_active || self.queue_threads_edit != queue.settings.default_threads;
-                    if theme::button(ui, "queue-apply", "Terapkan batas", dirty && !queue.shutting_down, Action::Normal).clicked() {
+                    if theme::button(ui, "queue-apply", tr("Terapkan batas", "Apply limits"), dirty && !queue.shutting_down, Action::Normal).clicked() {
                         self.bridge.send(Command::ConfigureQueue(self.queue_active_edit, self.queue_threads_edit));
                     }
                 });
-                theme::hint(ui, format!("Tersimpan: {} unduhan aktif, {} koneksi per unduhan.", queue.settings.max_active, queue.settings.default_threads));
-                theme::hint(ui, "Batas koneksi berlaku pada job berikutnya, termasuk retry. Menurunkan batas aktif tidak memutus job yang sedang berjalan.");
-                if theme::button(ui, "queue-limits-close", "Tutup", true, Action::Normal).clicked() { self.queue_limits_open = false; }
+                theme::hint(ui, tr_format!("Tersimpan: {} unduhan aktif, {} koneksi per unduhan.", "Saved: {} active downloads, {} connections per download.", queue.settings.max_active, queue.settings.default_threads));
+                theme::hint(ui, tr("Batas koneksi berlaku untuk unduhan baru dan percobaan ulang. Unduhan yang sedang berjalan tetap dilanjutkan.", "The connection limit applies to new downloads and retries. Active downloads will continue."));
+                if theme::button(ui, "queue-limits-close", tr("Tutup", "Close"), true, Action::Normal).clicked() { self.queue_limits_open = false; }
                 });
         }
     }
@@ -727,10 +727,10 @@ impl App {
                 [search_width, theme::CONTROL],
                 egui::TextEdit::singleline(&mut self.search)
                     .margin(egui::Margin { left: 38.0, right: 10.0, top: 9.0, bottom: 9.0 })
-                    .hint_text(RichText::new("Cari nama atau situs").color(muted)),
+                    .hint_text(RichText::new(tr("Cari nama atau situs", "Search by name or site")).color(muted)),
             );
             theme::paint_icon(ui, &icons.find, egui::pos2(search.rect.left() - 18.0, search.rect.center().y), 16.0, muted);
-            ui.ctx().accesskit_node_builder(search.id, |node| node.set_name("Cari nama atau situs"));
+            ui.ctx().accesskit_node_builder(search.id, |node| node.set_name(tr("Cari nama atau situs", "Search by name or site")));
             theme::track(ui.ctx(), "search", &search);
             // Keyboard scroll skips Home/End while this field holds the focus;
             // the id is stable across frames.
@@ -749,12 +749,13 @@ impl App {
     }
 
     fn add_button(&mut self, ui: &mut egui::Ui, icons: &icons::Icons) {
-        if theme::icon_text_button(ui, "add", &icons.plus, "Tambah unduhan", true, Action::Primary).clicked() {
+        if theme::icon_text_button(ui, "add", &icons.plus, tr("Tambah unduhan", "Add download"), true, Action::Primary).clicked() {
             self.open_add();
         }
     }
 
     fn sort_ui(&mut self, ui: &mut egui::Ui, width: f32, icons: &icons::Icons) {
+        let sorts = sorts();
         let icon = icons.sort.clone();
         let tint = Palette::of(ui).muted;
         let previous = self.sort;
@@ -762,12 +763,12 @@ impl App {
         let mut response = egui::ComboBox::from_id_salt("sort")
             .width(width)
             .truncate()
-            .selected_text(format!("{}{}", theme::COMBO_ICON_PREFIX, SORTS[self.sort]))
+            .selected_text(format!("{}{}", theme::COMBO_ICON_PREFIX, sorts[self.sort]))
             .icon(move |ui, rect, _visuals, _open, _above| {
                 theme::combo_leading_icon(ui, rect, &icon, tint);
             })
             .show_ui(ui, |ui| {
-                for (index, label) in SORTS.iter().enumerate() {
+                for (index, label) in sorts.iter().enumerate() {
                     let response = ui.selectable_value(&mut self.sort, index, *label);
                     picked |= response.clicked();
                     theme::track(ui.ctx(), ("sort-option", index), &response);
@@ -781,7 +782,7 @@ impl App {
         if self.sort != previous {
             response.mark_changed();
         }
-        theme::combo_metadata(&response, "Urutkan", SORTS[self.sort]);
+        theme::combo_metadata(&response, tr("Urutkan", "Sort by"), sorts[self.sort]);
         theme::track(ui.ctx(), "sort", &response);
     }
 
@@ -793,32 +794,42 @@ impl App {
         let pause: Vec<u64> = self.rows.iter().filter(|row| chosen(row, pausable)).map(|row| row.id).collect();
         ui.horizontal_wrapped(|ui| {
             ui.add_space(8.0);
-            let count = ui.label(theme::title(format!("{} dipilih", self.selected.len()), 14.0));
+            let count = ui.label(theme::title(tr_format!("{} dipilih", "{} selected", self.selected.len()), 14.0));
             theme::track(ui.ctx(), "selected-count", &count);
-            if theme::icon_text_button(ui, "selected-start", &icons.play, "Lanjutkan", !start.is_empty(), Action::Normal).clicked() {
+            if theme::icon_text_button(ui, "selected-start", &icons.play, tr("Lanjutkan", "Resume"), !start.is_empty(), Action::Normal).clicked() {
                 for id in start {
                     self.bridge.send(Command::Start(id));
                 }
             }
-            if theme::icon_text_button(ui, "selected-pause", &icons.pause, "Jeda", !pause.is_empty(), Action::Normal).clicked() {
+            if theme::icon_text_button(ui, "selected-pause", &icons.pause, tr("Jeda", "Pause"), !pause.is_empty(), Action::Normal).clicked() {
                 for id in pause {
                     self.bridge.send(Command::Pause(id));
                 }
             }
-            if theme::icon_text_button(ui, "selected-remove", &icons.trash, "Hapus…", true, Action::Danger).clicked() {
-                self.confirm_remove = Some(ConfirmRemove {
-                    items: self
-                        .rows
-                        .iter()
-                        .filter(|row| self.selected.contains(&row.id))
-                        .map(|row| (row.id, row.name.clone()))
-                        .collect(),
-                    delete_file: false,
-                });
+            let remove = theme::icon_text_button(ui, "selected-remove", &icons.trash, tr("Hapus…", "Remove…"), true, Action::Danger);
+            if remove.clicked() || ((remove.has_focus() || ui.memory(|m| m.focused().is_none())) && self.delete_pressed(ui)) {
+                self.confirm_selected_removal();
             }
-            if theme::button(ui, "selected-clear", "Batal pilih", true, Action::Normal).clicked() {
+            if theme::button(ui, "selected-clear", tr("Batal pilih", "Clear selection"), true, Action::Normal).clicked() {
                 self.selected.clear();
+                self.selection_anchor = None;
             }
+        });
+    }
+
+    fn delete_pressed(&self, ui: &egui::Ui) -> bool {
+        ui.is_enabled() && self.dialog().is_none() && !self.queue_limits_open
+            && self.row_menu.is_none() && !ui.memory(|m| m.any_popup_open())
+            && ui.input_mut(|i| i.modifiers.is_none() && i.consume_key(egui::Modifiers::NONE, egui::Key::Delete))
+    }
+
+    fn confirm_selected_removal(&mut self) {
+        self.confirm_remove = Some(ConfirmRemove {
+            items: self.rows.iter()
+                .filter(|row| self.selected.contains(&row.id))
+                .map(|row| (row.id, row.name.clone()))
+                .collect(),
+            delete_file: false,
         });
     }
 
@@ -835,12 +846,16 @@ impl App {
         theme::track(ui.ctx(), "select-visible", &response);
         response.widget_info(|| egui::WidgetInfo::selected(
             egui::WidgetType::Checkbox, !visible.is_empty(), all,
-            "Pilih semua HTTP/HLS yang sesuai filter"));
+            tr("Pilih semua HTTP/HLS yang sesuai filter", "Select all matching HTTP/HLS downloads")));
         if response.changed() {
+            self.selection_anchor = None;
             if all { self.selected.extend(visible); }
             else { self.selected.retain(|id| !visible.contains(id)); }
         }
-        response.on_hover_text("Pilih atau lepas semua HTTP/HLS yang sesuai filter");
+        if response.has_focus() && !self.selected.is_empty() && self.delete_pressed(ui) {
+            self.confirm_selected_removal();
+        }
+        response.on_hover_text(tr("Pilih atau lepas semua HTTP/HLS yang sesuai filter", "Select or clear all matching HTTP/HLS downloads"));
     }
 
     fn table_heading(&mut self, ui: &mut egui::Ui) {
@@ -851,12 +866,12 @@ impl App {
             self.select_all_checkbox(ui);
         });
         let name_left = cells.icon.map_or(cells.name.left(), |icon| icon.left());
-        let mut columns = vec![("Nama file", name_left, cells.name.right())];
+        let mut columns = vec![(tr("Nama file", "File name"), name_left, cells.name.right())];
         if !stacked(rect.width()) {
             columns.push(("Status", cells.status.left(), cells.status.right()));
         }
         if let Some(speed) = cells.speed {
-            columns.push(("Kecepatan", speed.left(), speed.right()));
+            columns.push((tr("Kecepatan", "Speed"), speed.left(), speed.right()));
         }
         for (label, left, right) in columns {
             let area = egui::Rect::from_min_max(egui::pos2(left, rect.top()), egui::pos2(right, rect.bottom()));
@@ -893,7 +908,8 @@ impl App {
             .on_hover_text(name)
     }
 
-    fn row_ui(&mut self, ui: &mut egui::Ui, row: &Row) {
+    fn row_ui(&mut self, ui: &mut egui::Ui, rows: &[Row], index: usize) {
+        let row = &rows[index];
         let p = Palette::of(ui);
         let icons = icons::Icons::of(ui.ctx());
         let failed = row.status == DownloadStatus::Error;
@@ -907,13 +923,13 @@ impl App {
 
         let size = match row.total {
             Some(total) => Some(fmt_bytes(total)),
-            None if row.downloaded > 0 => Some(format!("{} terunduh", fmt_bytes(row.downloaded))),
+            None if row.downloaded > 0 => Some(tr_format!("{} terunduh", "{} downloaded", fmt_bytes(row.downloaded))),
             None => None,
         };
         let host = source_host(&row.url);
         let detail = size.map_or_else(
-            || format!("{host}, ukuran belum diketahui"),
-            |size| format!("{size} dari {host}"),
+            || tr_format!("{host}, ukuran belum diketahui", "{host}, size unknown"),
+            |size| tr_format!("{size} dari {host}", "{size} from {host}"),
         );
         let name = self.name_cell(ui, &cells, icons.for_file(&row.name), &row.name, detail);
         theme::track(ui.ctx(), ("table-name", row.id), &name);
@@ -924,11 +940,21 @@ impl App {
             theme::track(ui.ctx(), ("row-select", row.id), &checkbox);
             checkbox.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Checkbox, checkbox.enabled(), selected, &row.name));
             if checkbox.changed() {
-                if selected {
+                let anchor = self.selection_anchor
+                    .filter(|_| ui.input(|i| i.modifiers.shift))
+                    .and_then(|id| rows.iter().position(|r| r.id == id));
+                if let Some(start) = anchor {
+                    self.selected.extend(rows[start.min(index)..=start.max(index)].iter().map(|r| r.id));
+                } else if selected {
                     self.selected.insert(row.id);
+                    self.selection_anchor = Some(row.id);
                 } else {
                     self.selected.remove(&row.id);
+                    self.selection_anchor = None;
                 }
+            }
+            if checkbox.has_focus() && !self.selected.is_empty() && self.delete_pressed(ui) {
+                self.confirm_selected_removal();
             }
         });
 
@@ -938,12 +964,12 @@ impl App {
         let done = row.status == DownloadStatus::Completed;
         let running = row.status == DownloadStatus::Downloading;
         let (icon, label, color, icon_color) = match row.status {
-            DownloadStatus::Downloading if row.downloaded == 0 => (&icons.down, "Menyiapkan", p.text, p.progress),
-            DownloadStatus::Downloading => (&icons.down, "Mengunduh", p.text, p.progress),
-            DownloadStatus::Paused => (&icons.pause, "Dijeda", p.text, p.muted),
-            DownloadStatus::Queued => (&icons.clock, "Menunggu", p.text, p.muted),
-            DownloadStatus::Completed => (&icons.check, "Selesai", p.text, p.accent_text),
-            DownloadStatus::Error => (&icons.warn, "Gagal", p.danger, p.danger),
+            DownloadStatus::Downloading if row.downloaded == 0 => (&icons.down, tr("Menyiapkan", "Preparing"), p.text, p.progress),
+            DownloadStatus::Downloading => (&icons.down, tr("Mengunduh", "Downloading"), p.text, p.progress),
+            DownloadStatus::Paused => (&icons.pause, tr("Dijeda", "Paused"), p.text, p.muted),
+            DownloadStatus::Queued => (&icons.clock, tr("Menunggu", "Waiting"), p.text, p.muted),
+            DownloadStatus::Completed => (&icons.check, tr("Selesai", "Completed"), p.text, p.accent_text),
+            DownloadStatus::Error => (&icons.warn, tr("Gagal", "Failed"), p.danger, p.danger),
         };
         let compact = cells.speed.is_none();
         let note = if done {
@@ -952,7 +978,7 @@ impl App {
                 .map(|at| fmt_finished(at.with_timezone(&chrono::Local), chrono::Local::now()))
         } else if failed {
             Some(row.last_error.as_deref().map_or_else(
-                || "Klik kanan untuk membuka Detail.".into(),
+                || tr("Klik kanan untuk membuka Detail.", "Right-click and select Details.").into(),
                 |error| redact_urls(error).replace('\n', " "),
             ))
         } else {
@@ -976,9 +1002,9 @@ impl App {
             let speed = if row.speed_bps > 1.0 {
                 format!("{}/s", fmt_bytes(row.speed_bps as u64))
             } else {
-                "Mengukur…".into()
+                tr("Mengukur…", "Measuring…").into()
             };
-            let eta = row.eta.map_or_else(|| "Sisa waktu belum ada".into(), |eta| format!("Sisa {}", fmt_eta(Some(eta))));
+            let eta = row.eta.map_or_else(|| tr("Sisa waktu belum ada", "Time left unknown").into(), |eta| tr_format!("Sisa {}", "{} left", fmt_eta(Some(eta))));
             lines(ui, rect, vec![RichText::new(speed).size(14.0), RichText::new(eta).size(13.0).color(p.muted)]);
         }
     }
@@ -987,20 +1013,17 @@ impl App {
         cell(ui, rect, egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 2.0;
             let name = &row.name;
-            if theme::icon_button(ui, ("inline-remove", row.id), &icons.trash, &format!("Hapus {name}"), true, Action::Danger).clicked() {
-                self.confirm_remove = Some(ConfirmRemove {
-                    items: vec![(row.id, name.clone())],
-                    delete_file: false,
-                });
+            if theme::icon_button(ui, ("inline-remove", row.id), &icons.trash, &tr_format!("Hapus {name}", "Remove {name}"), true, Action::Danger).clicked() {
+                self.confirm_row_removal(row);
             }
-            if theme::icon_button(ui, ("inline-folder", row.id), &icons.folder, &format!("Buka folder {name}"), true, Action::Normal).clicked() {
+            if theme::icon_button(ui, ("inline-folder", row.id), &icons.folder, &tr_format!("Buka folder {name}", "Open folder for {name}"), true, Action::Normal).clicked() {
                 self.bridge.send(Command::OpenFolder(std::path::PathBuf::from(&row.folder)));
             }
             let (icon, label, command) = match row.status {
-                DownloadStatus::Completed => (&icons.open, "Buka", Command::OpenFile(row.id)),
-                DownloadStatus::Error => (&icons.retry, "Coba ulang", Command::Start(row.id)),
-                DownloadStatus::Paused => (&icons.play, "Lanjutkan", Command::Start(row.id)),
-                DownloadStatus::Downloading | DownloadStatus::Queued => (&icons.pause, "Jeda", Command::Pause(row.id)),
+                DownloadStatus::Completed => (&icons.open, tr("Buka", "Open"), Command::OpenFile(row.id)),
+                DownloadStatus::Error => (&icons.retry, tr("Coba ulang", "Retry"), Command::Start(row.id)),
+                DownloadStatus::Paused => (&icons.play, tr("Lanjutkan", "Resume"), Command::Start(row.id)),
+                DownloadStatus::Downloading | DownloadStatus::Queued => (&icons.pause, tr("Jeda", "Pause"), Command::Pause(row.id)),
             };
             if theme::icon_button(ui, ("inline-main", row.id), icon, &format!("{label} {name}"), true, Action::Normal).clicked() {
                 self.bridge.send(command);
@@ -1013,17 +1036,17 @@ impl App {
         let p = Palette::of(ui);
         let icons = icons::Icons::of(ui.ctx());
         let note = match row.status {
-            State::Saved => Some("Data lama belum diverifikasi ulang. Buka Kelola untuk memeriksa tanpa jaringan."),
-            State::VerifyingOffline => Some("Memeriksa file dari disk tanpa koneksi peer."),
-            State::Error => Some("Buka Kelola untuk memeriksa alasan torrent terhenti."),
+            State::Saved => Some(tr("Data lama belum diverifikasi ulang. Buka Kelola untuk memeriksa tanpa jaringan.", "Saved data needs verification. Select Manage to check it offline.")),
+            State::VerifyingOffline => Some(tr("Memeriksa file dari disk tanpa koneksi peer.", "Checking files on disk without connecting to peers.")),
+            State::Error => Some(tr("Buka Kelola untuk memeriksa alasan torrent terhenti.", "Select Manage to see why this torrent stopped.")),
             _ => None,
         };
         let cells = self.row_frame(ui, false, false);
-        let size = if row.total == 0 { "Ukuran belum tersedia".into() } else { format!("{} lewat torrent", fmt_bytes(row.total)) };
+        let size = if row.total == 0 { tr("Ukuran belum tersedia", "Size unknown").into() } else { tr_format!("{} lewat torrent", "{} via torrent", fmt_bytes(row.total)) };
         let name = self.name_cell(ui, &cells, &icons.torrent, &row.name, size);
         theme::track(ui.ctx(), ("torrent-list-name", row.id), &name);
         let manage = cell(ui, cells.actions, egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            theme::button(ui, ("torrent-manage", row.id), "Kelola", true, Action::Normal)
+            theme::button(ui, ("torrent-manage", row.id), tr("Kelola", "Manage"), true, Action::Normal)
         });
         if manage.clicked() {
             self.torrent.open_row(row.id);
@@ -1040,7 +1063,7 @@ impl App {
         let fraction = row.percent().filter(|_| !done).map(|percent| percent / 100.0);
         let status = status_cell(ui, cells.status, Status {
             icon,
-            label: if row.state == "Menyiapkan file selesai" { &row.state } else { row.status.label() },
+            label: if row.state == "Menyiapkan file selesai" { tr("Menyiapkan file selesai", "Finalizing files") } else { row.status.label() },
             color,
             icon_color,
             fraction,
@@ -1051,7 +1074,7 @@ impl App {
         theme::track(ui.ctx(), ("torrent-list-status", row.id), &status);
         if let (Some(rect), true) = (cells.speed, running || row.status == State::Seeding) {
             let line = |label: &str, speed: &str| RichText::new(format!("{label} {speed}")).size(13.0);
-            lines(ui, rect, vec![line("Unduh", &row.download_speed), line("Unggah", &row.upload_speed).color(p.muted)]);
+            lines(ui, rect, vec![line(tr("Unduh", "Download"), &row.download_speed), line(tr("Unggah", "Upload"), &row.upload_speed).color(p.muted)]);
         }
     }
 
@@ -1073,45 +1096,49 @@ impl App {
         };
         ui.vertical(|ui| {
             let done = row.status == DownloadStatus::Completed;
-            if item(ui, "row-open", &icons.open, "Buka file", done) {
+            if item(ui, "row-open", &icons.open, tr("Buka file", "Open file"), done) {
                 self.bridge.send(Command::OpenFile(row.id));
             }
             if startable(row) {
                 let (icon, label) = match row.status {
-                    DownloadStatus::Error => (&icons.retry, "Coba ulang"),
-                    DownloadStatus::Paused => (&icons.play, "Lanjutkan"),
-                    _ => (&icons.play, "Mulai"),
+                    DownloadStatus::Error => (&icons.retry, tr("Coba ulang", "Retry")),
+                    DownloadStatus::Paused => (&icons.play, tr("Lanjutkan", "Resume")),
+                    _ => (&icons.play, tr("Mulai", "Start")),
                 };
                 if item(ui, "row-start", icon, label, true) {
                     self.bridge.send(Command::Start(row.id));
                 }
             }
-            if pausable(row) && item(ui, "row-pause", &icons.pause, "Jeda", true) {
+            if pausable(row) && item(ui, "row-pause", &icons.pause, tr("Jeda", "Pause"), true) {
                 self.bridge.send(Command::Pause(row.id));
             }
-            if item(ui, "row-details", &icons.document, "Detail", true) {
+            if item(ui, "row-details", &icons.document, tr("Detail", "Details"), true) {
                 self.details_id = Some(row.id);
             }
             ui.separator();
-            if item(ui, "row-folder", &icons.folder, "Buka folder", true) {
+            if item(ui, "row-folder", &icons.folder, tr("Buka folder", "Open folder"), true) {
                 self.bridge.send(Command::OpenFolder(std::path::PathBuf::from(&row.folder)));
             }
-            if item(ui, "row-copy-url", &icons.copy, "Salin URL", true) {
+            if item(ui, "row-copy-url", &icons.copy, tr("Salin URL", "Copy URL"), true) {
                 ui.ctx().copy_text(row.url.clone());
             }
-            if item(ui, "row-copy-path", &icons.copy, "Salin lokasi file", true) {
+            if item(ui, "row-copy-path", &icons.copy, tr("Salin lokasi file", "Copy file path"), true) {
                 ui.ctx().copy_text(
                     std::path::PathBuf::from(&row.folder).join(&row.name).display().to_string(),
                 );
             }
             ui.separator();
             ui.visuals_mut().override_text_color = Some(danger);
-            if item(ui, "row-remove", &icons.trash, "Hapus unduhan…", true) {
-                self.confirm_remove = Some(ConfirmRemove {
-                    items: vec![(row.id, row.name.clone())],
-                    delete_file: false,
-                });
+            if item(ui, "row-remove", &icons.trash, tr("Hapus unduhan…", "Remove download…"), true) {
+                self.confirm_row_removal(row);
             }
+        });
+    }
+
+    pub(super) fn confirm_row_removal(&mut self, row: &Row) {
+        self.confirm_remove = Some(ConfirmRemove {
+            items: vec![(row.id, row.name.clone())],
+            delete_file: false,
         });
     }
 
@@ -1142,7 +1169,7 @@ impl App {
             .on_hover_cursor(egui::CursorIcon::PointingHand);
         let gesture = response.clone().union(pointer);
         response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, response.enabled(),
-            format!("{}. Klik ganda, Enter, atau Spasi untuk membuka file selesai. Shift+F10 untuk tindakan unduhan.", row.name)));
+            tr_format!("{}. Klik ganda, Enter, atau Spasi untuk membuka file selesai. Shift+F10 untuk tindakan unduhan. Delete untuk menghapus.", "{}. Double-click or press Enter or Space to open a completed file. Press Shift+F10 for actions or Delete to remove.", row.name)));
         theme::track(ui.ctx(), ("row-body", row.id), &response);
         if response.has_focus() && response.enabled() {
             ui.painter().rect_stroke(
@@ -1152,6 +1179,10 @@ impl App {
             );
         }
         if !response.enabled() {
+            return;
+        }
+        if response.has_focus() && self.delete_pressed(ui) {
+            self.confirm_row_removal(row);
             return;
         }
         let activate = response.has_focus()

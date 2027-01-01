@@ -1,4 +1,4 @@
-#define AppVersion "0.2.58"
+#define AppVersion "0.2.60"
 [Setup]
 AppId={{DA96B992-1692-40AE-A989-90C8480E5807}
 AppName=RDM - Reverse Download Manager

@@ -23,7 +23,7 @@ impl App {
             ctx.show_viewport_immediate(
                 egui::ViewportId::from_hash_of(("download-progress", id)),
                 egui::ViewportBuilder::default()
-                    .with_title("Proses unduhan · RDM")
+                    .with_title(tr("Proses unduhan · RDM", "Download progress · RDM"))
                     .with_inner_size([560.0, 560.0])
                     .with_min_inner_size([320.0, 280.0]),
                 |ctx, class| {
@@ -34,7 +34,7 @@ impl App {
                         return;
                     }
                     if class == egui::ViewportClass::Embedded {
-                        egui::Window::new("Proses unduhan")
+                        egui::Window::new(tr("Proses unduhan", "Download progress"))
                             .id(egui::Id::new(("progress", id)))
                             .open(&mut open)
                             .show(ctx, |ui| window.ui(bridge, ui, id, row));
@@ -49,7 +49,7 @@ impl App {
                                     let close = theme::button(
                                         ui,
                                         ("progress-close", id),
-                                        "Tutup jendela",
+                                        tr("Tutup jendela", "Close window"),
                                         true,
                                         Action::Normal,
                                     );
@@ -98,17 +98,17 @@ impl ProgressWindow {
 
     pub(super) fn ui(&mut self, bridge: &Bridge, ui: &mut egui::Ui, id: u64, row: Option<&Row>) {
         let Some(row) = row else {
-            ui.heading("Menyiapkan unduhan…");
-            theme::hint(ui, "Menunggu status unduhan dari RDM.");
+            ui.heading(tr("Menyiapkan unduhan…", "Preparing download…"));
+            theme::hint(ui, tr("Menunggu status unduhan dari RDM.", "Waiting for download status from RDM."));
             return;
         };
         ui.add(egui::Label::new(theme::title(&row.name, 20.0)).wrap());
         let status = match row.status {
-            DownloadStatus::Downloading => "Mengunduh",
-            DownloadStatus::Queued => "Menunggu antrean",
-            DownloadStatus::Paused => "Dijeda",
-            DownloadStatus::Completed => "Selesai",
-            DownloadStatus::Error => "Gagal",
+            DownloadStatus::Downloading => tr("Mengunduh", "Downloading"),
+            DownloadStatus::Queued => tr("Menunggu antrean", "Queued"),
+            DownloadStatus::Paused => tr("Dijeda", "Paused"),
+            DownloadStatus::Completed => tr("Selesai", "Completed"),
+            DownloadStatus::Error => tr("Gagal", "Failed"),
         };
         ui.add_space(4.0);
         ui.horizontal(|ui| {
@@ -123,17 +123,17 @@ impl ProgressWindow {
         let bar = egui::ProgressBar::new(row.percent().unwrap_or(0.0) as f32 / 100.0);
         ui.add(bar.desired_height(12.0).fill(theme::Palette::of(ui).progress));
         ui.add_space(6.0);
-        ui.label(format!("{} / {}", fmt_bytes(row.downloaded), row.total.map(fmt_bytes).unwrap_or_else(|| "ukuran belum diketahui".into())));
+        ui.label(format!("{} / {}", fmt_bytes(row.downloaded), row.total.map(fmt_bytes).unwrap_or_else(|| tr("ukuran belum diketahui", "size unknown").into())));
         ui.add_space(12.0);
         ui.horizontal_wrapped(|ui| {
             ui.vertical(|ui| {
-                theme::hint(ui, "Kecepatan");
-                ui.label(if row.status == DownloadStatus::Downloading { format!("{}/s", fmt_bytes(row.speed_bps.max(0.0) as u64)) } else { "Tidak aktif".into() });
+                theme::hint(ui, tr("Kecepatan", "Speed"));
+                ui.label(if row.status == DownloadStatus::Downloading { format!("{}/s", fmt_bytes(row.speed_bps.max(0.0) as u64)) } else { tr("Tidak aktif", "Inactive").into() });
             });
             ui.add_space(24.0);
             ui.vertical(|ui| {
-                theme::hint(ui, "Sisa waktu");
-                ui.label(if row.status == DownloadStatus::Downloading { fmt_eta(row.eta) } else if row.status == DownloadStatus::Completed { "Selesai".into() } else { "Belum tersedia".into() });
+                theme::hint(ui, tr("Sisa waktu", "Time left"));
+                ui.label(if row.status == DownloadStatus::Downloading { fmt_eta(row.eta) } else if row.status == DownloadStatus::Completed { tr("Selesai", "Completed").into() } else { tr("Belum tersedia", "Unavailable").into() });
             });
         });
         if let Some(error) = &row.last_error {
@@ -141,7 +141,7 @@ impl ProgressWindow {
         }
         ui.add_space(12.0);
         ui.separator();
-        theme::hint(ui, "Lokasi file");
+        theme::hint(ui, tr("Lokasi file", "File path"));
         let folder_width = ui.available_width();
         let folder = theme::fit_filename(ui, &row.folder, folder_width, 14.0);
         ui.add(egui::Label::new(folder).truncate()).on_hover_text(&row.folder);
@@ -149,7 +149,7 @@ impl ProgressWindow {
         ui.horizontal_wrapped(|ui| {
             let first = !self.focused_initial_control;
             if pausable(row) {
-                let button = theme::button(ui, ("progress-pause", id), "Jeda", true, Action::Normal);
+                let button = theme::button(ui, ("progress-pause", id), tr("Jeda", "Pause"), true, Action::Normal);
                 if first {
                     button.request_focus();
                 }
@@ -158,9 +158,9 @@ impl ProgressWindow {
                 }
             } else if startable(row) {
                 let label = if row.status == DownloadStatus::Error {
-                    "Coba ulang"
+                    tr("Coba ulang", "Retry")
                 } else {
-                    "Lanjutkan"
+                    tr("Lanjutkan", "Resume")
                 };
                 let button = theme::button(ui, ("progress-resume", id), label, true, Action::Primary);
                 if first {
@@ -173,7 +173,7 @@ impl ProgressWindow {
                 // Keep the folder's widget ID when the transfer control disappears.
                 ui.skip_ahead_auto_ids(1);
             }
-            let folder = theme::button(ui, ("progress-folder", id), "Buka folder", true, Action::Normal);
+            let folder = theme::button(ui, ("progress-folder", id), tr("Buka folder", "Open folder"), true, Action::Normal);
             if first && row.status == DownloadStatus::Completed {
                 folder.request_focus();
             }
@@ -181,7 +181,7 @@ impl ProgressWindow {
                 bridge.send(Command::OpenFolder(std::path::PathBuf::from(&row.folder)));
             }
             if row.status == DownloadStatus::Completed
-                && theme::button(ui, ("progress-file", id), "Buka file", true, Action::Normal).clicked()
+                && theme::button(ui, ("progress-file", id), tr("Buka file", "Open file"), true, Action::Normal).clicked()
             {
                 self.file_error = bridge.send_checked(Command::OpenFile(id)).err();
             }
@@ -191,7 +191,7 @@ impl ProgressWindow {
             ui.colored_label(Palette::of(ui).danger, error);
         }
         ui.add_space(8.0);
-        theme::hint(ui, "Menutup jendela tidak menghentikan unduhan.");
+        theme::hint(ui, tr("Menutup jendela tidak menghentikan unduhan.", "Closing this window keeps the download running."));
     }
 }
 

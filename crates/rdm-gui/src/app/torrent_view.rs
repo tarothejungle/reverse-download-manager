@@ -1,5 +1,6 @@
 //! Torrent panel keeps consent and source inspection distinct from payload start.
 
+use crate::language::tr;
 use crate::torrent::{Command, FileRow, Row, Update, Worker};
 use eframe::egui;
 use rdm_torrent::transfer::TransferPolicy;
@@ -28,10 +29,10 @@ impl PolicyDraft {
         let rate = |value: &str| {
             let value = value.trim();
             if value.is_empty() || value.len() > 10 || !value.bytes().all(|byte| byte.is_ascii_digit()) {
-                return Err("Isi batas kecepatan dengan angka bulat KiB/s; 0 untuk tanpa batas.".to_owned());
+                return Err(tr("Isi batas kecepatan dengan angka bulat KiB/s; 0 untuk tanpa batas.", "Enter a whole number in KiB/s or 0 for unlimited speed.").to_owned());
             }
-            let kib = value.parse::<u32>().map_err(|_| "Batas kecepatan terlalu besar.".to_owned())?;
-            let bps = kib.checked_mul(1024).ok_or_else(|| "Batas kecepatan maksimum 4.194.303 KiB/s.".to_owned())?;
+            let kib = value.parse::<u32>().map_err(|_| tr("Batas kecepatan terlalu besar.", "Speed limit too high.").to_owned())?;
+            let bps = kib.checked_mul(1024).ok_or_else(|| tr("Batas kecepatan maksimum 4.194.303 KiB/s.", "The maximum speed limit is 4,194,303 KiB/s.").to_owned())?;
             Ok(NonZeroU32::new(bps))
         };
         let policy = TransferPolicy {
@@ -44,19 +45,19 @@ impl PolicyDraft {
     }
 
     fn show(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, id: Option<u64>, editable: bool, consent: bool) {
-        let owner = id.map_or_else(|| "torrent baru".into(), |id| format!("torrent {id}"));
+        let owner = id.map_or_else(|| tr("torrent baru", "new torrent").into(), |id| format!("torrent {id}"));
         let response = crate::theme::checkbox(ui, editable && (consent || self.seed),
-            egui::Checkbox::new(&mut self.seed, format!("Lanjutkan seeding setelah selesai ({owner})")));
+            egui::Checkbox::new(&mut self.seed, tr_format!("Lanjutkan seeding setelah selesai ({owner})", "Keep seeding after completion ({owner})")));
         crate::theme::track(ctx, ("torrent-seed", id), &response);
-        ui.label("Seeding opt-in berjalan sampai Pause. Mengaktifkannya tidak membuka koneksi.");
-        for (kind, title, value) in [("download", "unduh", &mut self.download), ("upload", "unggah", &mut self.upload)] {
-            let label = ui.label(format!("Batas {title} {owner} (KiB/s)"));
+        ui.label(tr("Seeding opt-in berjalan sampai Pause. Mengaktifkannya tidak membuka koneksi.", "Seeding continues until you pause. Turning this on does not start a connection."));
+        for (kind, title, value) in [("download", tr("unduh", "download"), &mut self.download), ("upload", tr("unggah", "upload"), &mut self.upload)] {
+            let label = ui.label(tr_format!("Batas {title} {owner} (KiB/s)", "{owner} {title} limit (KiB/s)"));
             let response = ui.add_enabled(editable,
                 crate::theme::field(value).desired_width(ui.available_width())
                     .min_size(egui::vec2(0.0, 44.0)).char_limit(10)).labelled_by(label.id);
             crate::theme::track(ctx, ("torrent-limit", id, kind), &response);
         }
-        ui.label("0 = tanpa batas; nilai nonnol minimum 16 KiB/s. Batas payload mengizinkan burst awal; bukan batas trafik protokol.");
+        ui.label(tr("0 = tanpa batas; nilai nonnol minimum 16 KiB/s. Batas payload mengizinkan burst awal; bukan batas trafik protokol.", "Enter 0 for unlimited or at least 16 KiB/s. Limits allow an initial burst and exclude protocol traffic."));
     }
 }
 
@@ -237,13 +238,13 @@ impl TorrentView {
 
     pub fn review_block_reason(&self) -> Option<&'static str> {
         if self.exiting {
-            Some("RDM sedang ditutup. Kiriman tidak dapat dipakai.")
+            Some(tr("RDM sedang ditutup. Kiriman tidak dapat dipakai.", "RDM is closing and can’t accept this request."))
         } else if self.busy || self.picker.is_some() {
-            Some("Selesaikan proses torrent atau dialog pemilih dahulu; kiriman tetap menunggu.")
+            Some(tr("Selesaikan proses torrent atau dialog pemilih dahulu; kiriman tetap menunggu.", "Finish the torrent operation or close the file picker first. This request will wait."))
         } else if self.worker.commands.is_closed() {
-            Some("Worker torrent berhenti. Buka ulang RDM sebelum mengirim lagi.")
+            Some(tr("Worker torrent berhenti. Buka ulang RDM sebelum mengirim lagi.", "Torrent service stopped. Reopen RDM before sending again."))
         } else if self.saved_draft.is_some() && self.has_draft() {
-            Some("Draf sebelumnya masih dilindungi. Buka panel dan pulihkan atau buang draf tersimpan dahulu.")
+            Some(tr("Draf sebelumnya masih dilindungi. Buka panel dan pulihkan atau buang draf tersimpan dahulu.", "Restore or discard the previous draft in the torrent panel first."))
         } else {
             None
         }
@@ -288,7 +289,7 @@ impl TorrentView {
 
     fn send(&mut self, command: Command) {
         if self.worker.commands.send(command).is_err() {
-            self.error = Some("Worker torrent berhenti. Buka ulang RDM.".into());
+            self.error = Some(tr("Worker torrent berhenti. Buka ulang RDM.", "Torrent service stopped. Reopen RDM.").into());
             self.busy = false;
             self.inspecting = false;
             self.verifying_offline = false;
@@ -311,7 +312,7 @@ impl TorrentView {
     fn request_exit_save(&mut self) {
         self.exit_error = None;
         if self.worker.commands.send(Command::PrepareExit).is_err() {
-            self.exit_error = Some("Worker torrent berhenti. Checkpoint terakhir tetap tersimpan; simpan ulang tidak tersedia pada proses ini.".into());
+            self.exit_error = Some(tr("Worker torrent berhenti. Checkpoint terakhir tetap tersimpan; simpan ulang tidak tersedia pada proses ini.", "Torrent service stopped. The last checkpoint is safe. Reopen RDM to save again.").into());
         }
     }
 
@@ -321,22 +322,22 @@ impl TorrentView {
         let context = ctx.clone();
         match std::thread::Builder::new().name("torrent-picker".into()).spawn(move || {
             let result = std::panic::catch_unwind(|| match kind {
-                PickerKind::Source => rfd::FileDialog::new().set_title("Pilih file .torrent")
-                    .add_filter("Metadata BitTorrent", &["torrent"]).pick_file(),
-                PickerKind::Folder => rfd::FileDialog::new().set_title("Pilih folder tujuan kosong").pick_folder(),
-            }).map_err(|_| "Dialog pemilih gagal. Coba lagi atau ketik path langsung.".to_owned());
+                PickerKind::Source => rfd::FileDialog::new().set_title(tr("Pilih file .torrent", "Choose .torrent file"))
+                    .add_filter(tr("Metadata BitTorrent", "BitTorrent metadata"), &["torrent"]).pick_file(),
+                PickerKind::Folder => rfd::FileDialog::new().set_title(tr("Pilih folder tujuan kosong", "Choose an empty destination folder")).pick_folder(),
+            }).map_err(|_| tr("Dialog pemilih gagal. Coba lagi atau ketik path langsung.", "File picker failed. Try again or type the path.").to_owned());
             let _ = sender.send(result);
             context.request_repaint();
         }) {
             Ok(_) => self.picker = Some(Picker { kind, result }),
-            Err(_) => self.error = Some("Dialog pemilih tidak dapat dibuka. Ketik path langsung.".into()),
+            Err(_) => self.error = Some(tr("Dialog pemilih tidak dapat dibuka. Ketik path langsung.", "Could not open the file picker. Type the path.").into()),
         }
     }
 
     fn apply_pick(&mut self, kind: PickerKind, path: Option<PathBuf>) {
         let Some(path) = path else { return; };
         let Some(path) = path.to_str() else {
-            self.error = Some("Path bukan UTF-8. Pilih lokasi lain.".into());
+            self.error = Some(tr("Path bukan UTF-8. Pilih lokasi lain.", "The path is not valid UTF-8. Choose another location.").into());
             return;
         };
         match kind {
@@ -364,7 +365,7 @@ impl TorrentView {
                 }
                 Err(mpsc::TryRecvError::Disconnected) => {
                     self.picker = None;
-                    self.error = Some("Dialog pemilih berhenti. Coba lagi.".into());
+                    self.error = Some(tr("Dialog pemilih berhenti. Coba lagi.", "File picker stopped. Try again.").into());
                 }
                 Err(mpsc::TryRecvError::Empty) => {}
             }
@@ -385,7 +386,7 @@ impl TorrentView {
                             if matches!(row.status, crate::torrent::Status::Completed | crate::torrent::Status::Seeding)
                                 && self.rows.iter().any(|previous| previous.id == row.id
                                     && matches!(previous.status, crate::torrent::Status::Downloading | crate::torrent::Status::Initializing)) {
-                                self.completion_notice = Some(format!("Torrent selesai: {}", row.name));
+                                self.completion_notice = Some(tr_format!("Torrent selesai: {}", "Torrent complete: {}", row.name));
                             }
                         }
                     }
@@ -431,11 +432,11 @@ impl TorrentView {
     pub fn show(&mut self, ctx: &egui::Context, blocked: bool) {
         if self.exiting && !self.exit_ready {
             crate::theme::focus_group(ctx, 5);
-            super::dialogs::show_dialog(ctx, "torrent-exit", "Menyimpan torrent sebelum keluar", 600.0, |ui| {
+            super::dialogs::show_dialog(ctx, "torrent-exit", tr("Menyimpan torrent sebelum keluar", "Saving torrents before exit"), 600.0, |ui| {
                 if let Some(error) = &self.exit_error {
-                    ui.label(format!("Simpan gagal: {error}"));
-                    ui.label("RDM tetap terbuka. Periksa ruang disk dan akses folder checkpoint, lalu coba lagi.");
-                    let response = crate::theme::button(ui, "torrent-retry-exit", "Coba simpan lagi", true, crate::theme::Action::Primary);
+                    ui.label(tr_format!("Simpan gagal: {error}", "Save failed: {error}"));
+                    ui.label(tr("RDM tetap terbuka. Periksa ruang disk dan akses folder checkpoint, lalu coba lagi.", "RDM will stay open. Check disk space and checkpoint folder permissions, then try again."));
+                    let response = crate::theme::button(ui, "torrent-retry-exit", tr("Coba simpan lagi", "Retry save"), true, crate::theme::Action::Primary);
                     if self.focus_exit_retry {
                         response.request_focus();
                         response.scroll_to_me_animation(None, egui::style::ScrollAnimation::none());
@@ -445,7 +446,7 @@ impl TorrentView {
                         self.request_exit_save();
                     }
                 } else {
-                    ui.label("Menunggu checkpoint torrent. Jangan matikan proses RDM.");
+                    ui.label(tr("Menunggu checkpoint torrent. Jangan matikan proses RDM.", "Saving torrent checkpoints. Keep RDM running."));
                 }
             });
         }
@@ -454,7 +455,7 @@ impl TorrentView {
         }
         let mut close_clicked = false;
         crate::theme::focus_group(ctx, 4);
-        super::dialogs::show_dialog(ctx, "torrent", "Tambah unduhan", 600.0, |ui| {
+        super::dialogs::show_dialog(ctx, "torrent", tr("Tambah unduhan", "Add download"), 600.0, |ui| {
                 ui.add_enabled_ui(!blocked && self.picker.is_none(), |ui| {
                     if self.selected_row.is_none() {
                         ui.horizontal(|ui| {
@@ -467,8 +468,8 @@ impl TorrentView {
                         ui.separator();
                     }
                     ui.label(rdm_torrent::PRIVACY_NOTICE);
-                    ui.label("Belum siap distribusi. Tracker dihubungi setelah Mulai / lanjutkan; startup tidak membuka sesi.");
-                    let response = crate::theme::checkbox(ui, true, egui::Checkbox::new(&mut self.consent, "Saya setuju pengambilan metadata dan koneksi BitTorrent"));
+                    ui.label(tr("Belum siap distribusi. Tracker dihubungi setelah Mulai / lanjutkan; startup tidak membuka sesi.", "Experimental. RDM contacts trackers only after you select Start / resume. Launching the app opens no torrent session."));
+                    let response = crate::theme::checkbox(ui, true, egui::Checkbox::new(&mut self.consent, tr("Saya setuju pengambilan metadata dan koneksi BitTorrent", "I agree to metadata retrieval and BitTorrent connections")));
                     crate::theme::track(ctx, "torrent-consent", &response);
                     if self.focus_consent && response.enabled() {
                         response.request_focus();
@@ -476,7 +477,7 @@ impl TorrentView {
                         self.focus_consent = false;
                     }
                     if self.selected_row.is_some() {
-                        if crate::theme::button(ui, "torrent-back-source", "Kembali ke sumber torrent", !self.busy, crate::theme::Action::Normal).clicked() {
+                        if crate::theme::button(ui, "torrent-back-source", tr("Kembali ke sumber torrent", "Back to torrent source"), !self.busy, crate::theme::Action::Normal).clicked() {
                             self.selected_row = None;
                             self.consent = false;
                             self.focus_source = true;
@@ -484,17 +485,17 @@ impl TorrentView {
                         }
                     } else {
                     if self.saved_draft.is_some() {
-                        ui.label("Draf sebelumnya dilindungi selama sesi ini. Pulihkan untuk menukar draf, tanpa membuka jaringan.");
+                        ui.label(tr("Draf sebelumnya dilindungi selama sesi ini. Pulihkan untuk menukar draf, tanpa membuka jaringan.", "Your previous draft is safe for this session. Restore it to swap drafts offline."));
                         ui.horizontal_wrapped(|ui| {
-                            if crate::theme::button(ui, "torrent-restore-draft", "Pulihkan draf sebelumnya", !self.busy, crate::theme::Action::Normal).clicked() {
+                            if crate::theme::button(ui, "torrent-restore-draft", tr("Pulihkan draf sebelumnya", "Restore previous draft"), !self.busy, crate::theme::Action::Normal).clicked() {
                                 self.restore_draft();
                             }
-                            if crate::theme::button(ui, "torrent-discard-draft", "Buang draf tersimpan", !self.busy, crate::theme::Action::Danger).clicked() {
+                            if crate::theme::button(ui, "torrent-discard-draft", tr("Buang draf tersimpan", "Discard saved draft"), !self.busy, crate::theme::Action::Danger).clicked() {
                                 self.saved_draft = None;
                             }
                         });
                     }
-                    let label = ui.label("Sumber: path .torrent lokal, URL HTTPS, atau magnet");
+                    let label = ui.label(tr("Sumber: path .torrent lokal, URL HTTPS, atau magnet", "Source: local .torrent path, HTTPS URL or magnet link"));
                     let response = ui.add_enabled(!self.busy,
                         crate::theme::field(&mut self.source).id_source("torrent-source-input")
                             .char_limit(MAX_SOURCE_BYTES).min_size(egui::vec2(0.0, 44.0))).labelled_by(label.id);
@@ -508,25 +509,25 @@ impl TorrentView {
                         self.focus_source = false;
                     }
                     if response.changed() { self.files.clear(); self.selected.clear(); self.metadata_current = false; self.consent = false; }
-                    if crate::theme::button(ui, "torrent-pick-source", "Pilih file .torrent", !self.busy, crate::theme::Action::Normal).clicked() {
+                    if crate::theme::button(ui, "torrent-pick-source", tr("Pilih file .torrent", "Choose .torrent file"), !self.busy, crate::theme::Action::Normal).clicked() {
                         self.pick(ctx, PickerKind::Source);
                     }
-                    if crate::theme::button(ui, "torrent-inspect", "Periksa metadata", self.consent && !self.busy, crate::theme::Action::Normal).clicked() {
+                    if crate::theme::button(ui, "torrent-inspect", tr("Periksa metadata", "Check metadata"), self.consent && !self.busy, crate::theme::Action::Normal).clicked() {
                         self.busy = true; self.error = None;
                         self.inspecting = true;
                          self.worker.begin_cancellable();
                         self.metadata_current = false;
                         self.send(Command::Inspect(self.source.clone(), self.consent));
                     }
-                    if self.busy { ui.label("Memproses torrent. Tunggu hasil atau error."); }
+                    if self.busy { ui.label(tr("Memproses torrent. Tunggu hasil atau error.", "Processing torrent. Please wait.")); }
                     if self.busy && self.inspecting
-                        && crate::theme::button(ui, "torrent-cancel-inspection", "Batalkan inspeksi", true, crate::theme::Action::Normal).clicked() {
+                        && crate::theme::button(ui, "torrent-cancel-inspection", tr("Batalkan inspeksi", "Cancel check"), true, crate::theme::Action::Normal).clicked() {
                          self.worker.cancel_operation();
                     }
                     if !self.files.is_empty() {
                         ui.separator();
-                        if !self.metadata_current { ui.label("Draf dipulihkan. Setujui dan periksa metadata lagi sebelum menambahkan torrent."); }
-                        ui.label("Pilih file. Byte pendukung batas piece disimpan di .rdm-piece-cache, bukan path file yang tidak dipilih. Jangan hapus cache selama torrent masih akan dilanjutkan.");
+                        if !self.metadata_current { ui.label(tr("Draf dipulihkan. Setujui dan periksa metadata lagi sebelum menambahkan torrent.", "Draft restored. Grant permission and check metadata again before adding the torrent.")); }
+                        ui.label(tr("Pilih file. Byte pendukung batas piece disimpan di .rdm-piece-cache, bukan path file yang tidak dipilih. Jangan hapus cache selama torrent masih akan dilanjutkan.", "Select files. RDM stores data shared with unselected files in .rdm-piece-cache. Keep this cache if you plan to resume."));
                         let mut groups: BTreeMap<String, Vec<usize>> = BTreeMap::new();
                         for (index, file) in self.files.iter().enumerate() {
                             let normalized = file.name.replace('\\', "/");
@@ -538,7 +539,7 @@ impl TorrentView {
                             let count = indices.iter().filter(|&&index| self.selected[index]).count();
                             let mut all = count == indices.len();
                             let response = crate::theme::checkbox(ui, !self.busy,
-                                egui::Checkbox::new(&mut all, format!("Folder {folder} ({count}/{} file)", indices.len()))
+                                egui::Checkbox::new(&mut all, tr_format!("Folder {folder} ({count}/{} file)", "Folder {folder} ({count}/{} files)", indices.len()))
                                     .indeterminate(count > 0 && count < indices.len()));
                             crate::theme::track(ctx, ("torrent-folder-group", folder.as_str()), &response);
                             if response.changed() {
@@ -552,15 +553,15 @@ impl TorrentView {
                                 crate::theme::track(ctx, ("torrent-file", index), &response);
                             }
                         });
-                        let label = ui.label("Folder tujuan absolut, harus sudah tersedia dan kosong");
+                        let label = ui.label(tr("Folder tujuan absolut, harus sudah tersedia dan kosong", "Full path to an existing empty destination folder"));
                         let response = ui.add(crate::theme::field(&mut self.folder).id_source("torrent-folder-input")
                             .min_size(egui::vec2(0.0, 44.0))).labelled_by(label.id);
                         crate::theme::track(ctx, "torrent-folder", &response);
-                        if crate::theme::button(ui, "torrent-pick-folder", "Pilih folder tujuan", !self.busy, crate::theme::Action::Normal).clicked() {
+                        if crate::theme::button(ui, "torrent-pick-folder", tr("Pilih folder tujuan", "Choose destination folder"), !self.busy, crate::theme::Action::Normal).clicked() {
                             self.pick(ctx, PickerKind::Folder);
                         }
                         self.new_policy.show(ui, ctx, None, !self.busy, self.consent);
-                        if crate::theme::button(ui, "torrent-add", "Tambahkan dalam keadaan paused", self.consent && self.metadata_current && !self.busy && self.selected.iter().any(|value| *value), crate::theme::Action::Primary).clicked() {
+                        if crate::theme::button(ui, "torrent-add", tr("Tambahkan dalam keadaan paused", "Add paused"), self.consent && self.metadata_current && !self.busy && self.selected.iter().any(|value| *value), crate::theme::Action::Primary).clicked() {
                             match self.new_policy.parse() {
                                 Ok(policy) => {
                                     self.busy = true; self.error = None;
@@ -572,67 +573,67 @@ impl TorrentView {
                     }
                     }
                     if self.selected_row.is_some() && self.busy && !self.verifying_offline {
-                        ui.label("Memproses torrent. Tunggu hasil atau error.");
+                        ui.label(tr("Memproses torrent. Tunggu hasil atau error.", "Processing torrent. Please wait."));
                     }
                     if self.verifying_offline {
-                        ui.label("Memverifikasi file dari disk tanpa koneksi BitTorrent.");
-                        if crate::theme::button(ui, "torrent-cancel-verification", "Batalkan verifikasi", true, crate::theme::Action::Normal).clicked() {
+                        ui.label(tr("Memverifikasi file dari disk tanpa koneksi BitTorrent.", "Verifying files on disk without BitTorrent connections."));
+                        if crate::theme::button(ui, "torrent-cancel-verification", tr("Batalkan verifikasi", "Cancel verification"), true, crate::theme::Action::Normal).clicked() {
                             self.worker.cancel_operation();
                         }
                     }
-                    if let Some(error) = &self.error { ui.label(format!("Gagal: {error}")); }
+                    if let Some(error) = &self.error { ui.label(tr_format!("Gagal: {error}", "Failed: {error}")); }
                     ui.separator();
-                    let label = ui.label("Peer tambahan saat resume (opsional, IP:port, pisahkan koma)");
+                    let label = ui.label(tr("Peer tambahan saat resume (opsional, IP:port, pisahkan koma)", "Extra peers when resuming (optional, comma-separated IP:port)"));
                     let response = ui.add(crate::theme::field(&mut self.peers)
                         .min_size(egui::vec2(0.0, 44.0))).labelled_by(label.id);
                     crate::theme::track(ctx, "torrent-peers", &response);
-                    if self.rows.is_empty() { ui.label("Belum ada torrent. Periksa metadata untuk menambah torrent."); }
+                    if self.rows.is_empty() { ui.label(tr("Belum ada torrent. Periksa metadata untuk menambah torrent.", "No torrents yet. Check metadata to add one.")); }
                     let mut action = None;
                     for row in self.rows.iter().filter(|row| self.selected_row.is_none_or(|id| row.id == id)) {
                         ui.push_id(("torrent-panel-row", row.id), |ui| { ui.group(|ui| {
                             ui.label(crate::theme::title(&row.name, 18.0));
                             ui.label(row.folder.display().to_string());
                             if row.peers.is_some() {
-                                ui.label(format!("Unduh {} | Unggah {}", row.download_speed, row.upload_speed));
+                                ui.label(tr_format!("Unduh {} | Unggah {}", "Download {} | Upload {}", row.download_speed, row.upload_speed));
                             }
                             if row.uploaded > 0 {
-                                ui.label(format!("Total unggah {}", super::fmt_bytes(row.uploaded)));
+                                ui.label(tr_format!("Total unggah {}", "Total uploaded {}", super::fmt_bytes(row.uploaded)));
                             }
                             if let Some(percent) = row.percent() {
                                 ui.label(format!("{} | {} / {} ({percent:.1}%)", row.status.label(), super::fmt_bytes(row.progress), super::fmt_bytes(row.total)));
                             } else {
-                                let state = if row.state == "Menyiapkan file selesai" { &row.state } else { row.status.label() };
+                                let state = if row.state == "Menyiapkan file selesai" { tr("Menyiapkan file selesai", "Finalizing files") } else { row.status.label() };
                                 ui.label(state);
-                                if row.total > 0 { ui.label(format!("File terpilih: {}", super::fmt_bytes(row.total))); }
+                                if row.total > 0 { ui.label(tr_format!("File terpilih: {}", "Selected files: {}", super::fmt_bytes(row.total))); }
                                 match row.status {
-                                    crate::torrent::Status::Saved => { ui.label("Progres belum diverifikasi ulang. Verifikasi ulang offline untuk memeriksa data tanpa koneksi peer."); }
-                                    crate::torrent::Status::Initializing if row.state != "Menyiapkan file selesai" => { ui.label("Verifikasi data sedang berlangsung."); }
+                                    crate::torrent::Status::Saved => { ui.label(tr("Progres belum diverifikasi ulang. Verifikasi ulang offline untuk memeriksa data tanpa koneksi peer.", "Progress has yet to be verified. Select Verify offline to check data without connecting to peers.")); }
+                                    crate::torrent::Status::Initializing if row.state != "Menyiapkan file selesai" => { ui.label(tr("Verifikasi data sedang berlangsung.", "Verifying data.")); }
                                     crate::torrent::Status::Error => { ui.label(super::redact_urls(&row.state)); }
                                     _ => {}
                                 }
                             }
                             if row.status == crate::torrent::Status::OfflineIncomplete {
-                                ui.label("Data terpilih belum lengkap atau tidak cocok. Setujui koneksi dan pilih Mulai / lanjutkan untuk melengkapi unduhan.");
+                                ui.label(tr("Data terpilih belum lengkap atau tidak cocok. Setujui koneksi dan pilih Mulai / lanjutkan untuk melengkapi unduhan.", "Selected data is incomplete or doesn’t match. Allow connections and select Start / resume to complete the download."));
                             }
-                            if row.status == crate::torrent::Status::Seeding { ui.label("Unduhan selesai. Pause dan simpan untuk menghentikan seeding dan melepas file."); }
+                            if row.status == crate::torrent::Status::Seeding { ui.label(tr("Unduhan selesai. Pause dan simpan untuk menghentikan seeding dan melepas file.", "Download complete. Pause and save to stop seeding and release the files.")); }
                             if let Some(peers) = &row.peers {
-                                ui.label(format!("Peer sesi: {} aktif | {} menghubungkan | {} dikenali | {} seeder aktif", peers.live, peers.connecting, peers.seen, peers.seeders));
+                                ui.label(tr_format!("Peer sesi: {} aktif | {} menghubungkan | {} dikenali | {} seeder aktif", "Peers: {} active | {} connecting | {} known | {} active seeders", peers.live, peers.connecting, peers.seen, peers.seeders));
                             } else {
-                                ui.label("Peer: tidak aktif; jumlah peer sesi tidak tersedia.");
+                                ui.label(tr("Peer: tidak aktif; jumlah peer sesi tidak tersedia.", "No active session. Peer counts are unavailable."));
                             }
                             let draft = self.policy_drafts.entry(row.id).or_insert_with(|| row.policy.into());
                             draft.show(ui, ctx, Some(row.id), row.editable && !self.busy, self.consent);
                             let policy = draft.parse();
                             let dirty = policy.as_ref().map_or(true, |policy| *policy != row.policy);
-                            if !row.editable { ui.label("Pause dan simpan dahulu untuk mengubah pengaturan."); }
-                            if dirty { ui.label("Simpan pengaturan sebelum Start; perubahan belum diterapkan."); }
-                            if !dirty && self.saved_policy == Some(row.id) { ui.label("Pengaturan tersimpan. Start diperlukan untuk membuka sesi."); }
+                            if !row.editable { ui.label(tr("Pause dan simpan dahulu untuk mengubah pengaturan.", "Pause and save before changing settings.")); }
+                            if dirty { ui.label(tr("Simpan pengaturan sebelum Start; perubahan belum diterapkan.", "Save settings before starting to apply your changes.")); }
+                            if !dirty && self.saved_policy == Some(row.id) { ui.label(tr("Pengaturan tersimpan. Start diperlukan untuk membuka sesi.", "Settings saved. Select Start / resume to open a session.")); }
                             ui.horizontal_wrapped(|ui| {
-                                if !row.can_pause && crate::theme::button(ui, ("torrent-verify-offline", row.id), "Verifikasi ulang offline", !self.busy, crate::theme::Action::Normal).clicked() {
+                                if !row.can_pause && crate::theme::button(ui, ("torrent-verify-offline", row.id), tr("Verifikasi ulang offline", "Verify offline"), !self.busy, crate::theme::Action::Normal).clicked() {
                                     action = Some(Command::VerifyOffline(row.id));
                                 }
                                 if !row.completed_files.is_empty()
-                                    && crate::theme::button(ui, ("torrent-open-file", row.id), "Buka file", !self.busy, crate::theme::Action::Normal).clicked()
+                                    && crate::theme::button(ui, ("torrent-open-file", row.id), tr("Buka file", "Open file"), !self.busy, crate::theme::Action::Normal).clicked()
                                 {
                                     if let [file] = row.completed_files.as_ref() {
                                         action = Some(Command::OpenFile(row.id, file.clone()));
@@ -640,23 +641,23 @@ impl TorrentView {
                                         self.file_choices = (self.file_choices != Some(row.id)).then_some(row.id);
                                     }
                                 }
-                                if crate::theme::button(ui, ("torrent-open-folder", row.id), "Buka folder", !self.busy, crate::theme::Action::Normal).clicked() {
+                                if crate::theme::button(ui, ("torrent-open-folder", row.id), tr("Buka folder", "Open folder"), !self.busy, crate::theme::Action::Normal).clicked() {
                                     self.open_folder = Some(row.folder.clone());
                                 }
-                                if crate::theme::button(ui, ("torrent-configure", row.id), "Simpan pengaturan torrent", row.editable && !self.busy && dirty && (self.consent || !draft.seed), crate::theme::Action::Normal).clicked() {
+                                if crate::theme::button(ui, ("torrent-configure", row.id), tr("Simpan pengaturan torrent", "Save torrent settings"), row.editable && !self.busy && dirty && (self.consent || !draft.seed), crate::theme::Action::Normal).clicked() {
                                     match &policy {
                                         Ok(policy) => action = Some(Command::Configure { id: row.id, policy: *policy, consent: self.consent }),
                                         Err(error) => self.error = Some(error.clone()),
                                     }
                                 }
-                                if crate::theme::button(ui, ("torrent-start", row.id), "Mulai / lanjutkan", self.consent && !self.busy && row.editable && !dirty, crate::theme::Action::Normal).clicked() {
+                                if crate::theme::button(ui, ("torrent-start", row.id), tr("Mulai / lanjutkan", "Start / resume"), self.consent && !self.busy && row.editable && !dirty, crate::theme::Action::Normal).clicked() {
                                     let peers = self.peers.split(',').map(str::trim).filter(|value| !value.is_empty()).map(str::parse).collect::<Result<Vec<_>, _>>();
-                                    match peers { Ok(peers) => action = Some(Command::Start(row.id, self.consent, peers)), Err(_) => self.error = Some("Alamat peer tidak valid. Gunakan IP:port.".into()) }
+                                    match peers { Ok(peers) => action = Some(Command::Start(row.id, self.consent, peers)), Err(_) => self.error = Some(tr("Alamat peer tidak valid. Gunakan IP:port.", "Invalid peer address. Use IP:port.").into()) }
                                 }
-                                if crate::theme::button(ui, ("torrent-pause", row.id), "Pause dan simpan", !self.busy && row.can_pause, crate::theme::Action::Normal).clicked() { action = Some(Command::Pause(row.id)); }
+                                if crate::theme::button(ui, ("torrent-pause", row.id), tr("Pause dan simpan", "Pause and save"), !self.busy && row.can_pause, crate::theme::Action::Normal).clicked() { action = Some(Command::Pause(row.id)); }
                             });
                             if self.file_choices == Some(row.id) && row.completed_files.len() > 1 {
-                                ui.label("Pilih file untuk dibuka:");
+                                ui.label(tr("Pilih file untuk dibuka:", "Choose a file to open:"));
                                 for (index, file) in row.completed_files.iter().enumerate() {
                                     let path = file.to_string_lossy();
                                     let label = crate::theme::fit_filename(ui, &path, (ui.available_width() - 32.0).max(44.0), 14.0);
@@ -680,7 +681,7 @@ impl TorrentView {
                         }
                         self.send(command);
                     }
-                    if crate::theme::button(ui, "torrent-close", "Tutup panel torrent", true, crate::theme::Action::Normal).clicked() { close_clicked = true; }
+                    if crate::theme::button(ui, "torrent-close", tr("Tutup panel torrent", "Close torrent panel"), true, crate::theme::Action::Normal).clicked() { close_clicked = true; }
                 });
             });
         if close_clicked || ctx.input(|input| input.key_pressed(egui::Key::Escape)) {

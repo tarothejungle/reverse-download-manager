@@ -90,13 +90,13 @@ async function attachmentCaptureMessage(message, sender) {
   return updateCapture(token, async () => {
     const entry = (await chrome.storage.session.get(attachmentKey(token)))[attachmentKey(token)];
     if (!entry || entry.infoTabId !== sender.tab.id || entry.expires <= Date.now() || entry.phase !== 'approval') {
-      throw Error('Persetujuan berakhir. Kembali ke situs sumber.');
+      throw Error(tr('Persetujuan berakhir. Kembali ke situs sumber.', 'Approval expired. Return to the original site.'));
     }
     const early = (await chrome.storage.local.get(`early:${token}`))[`early:${token}`];
-    if (!early?.item) throw Error('Persetujuan berakhir. Kembali ke situs sumber.');
+    if (!early?.item) throw Error(tr('Persetujuan berakhir. Kembali ke situs sumber.', 'Approval expired. Return to the original site.'));
     if (message.action === 'attachment:get') return {ok:true,phase:early.phase};
     if (message.action !== 'attachment:prepare') throw Error('Aksi tidak dikenal.');
-    if (!await captureAllowed(early.item.url)) throw Error('Penangkap nonaktif atau izin sumber berubah. Kembali ke situs sumber.');
+    if (!await captureAllowed(early.item.url)) throw Error(tr('Penangkap nonaktif atau izin sumber berubah. Kembali ke situs sumber.', 'Capture is off or permissions changed. Return to the original site.'));
     if (entry.popupWindowId !== null) {
       try { await chrome.windows.update(entry.popupWindowId,{focused:true}); return {ok:true,opened:true}; } catch {}
     }

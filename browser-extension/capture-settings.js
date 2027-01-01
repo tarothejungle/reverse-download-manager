@@ -90,14 +90,14 @@ async function applyCaptureSettingsMessage(message, sender) {
   if (page !== chrome.runtime.getURL('popup.html')) throw Error('Popup ekstensi diperlukan.');
   if (message.action === 'settings:setGlobal') {
     if (typeof message.enabled !== 'boolean') throw Error('Pilihan penangkap tidak valid.');
-    if (message.enabled && !await chrome.permissions.contains({ origins: CAPTURE_ORIGINS })) throw Error('Izin semua situs belum diberikan.');
+    if (message.enabled && !await chrome.permissions.contains({ origins: CAPTURE_ORIGINS })) throw Error(tr('Izin semua situs belum diberikan.', 'Allow access to all sites first.'));
     await chrome.storage.local.set({ autoCapture: message.enabled, ...(message.enabled ? {captureScope:'global'} : {}), captureGlobalOffer: false });
     await syncCaptureScripts();
   } else if (message.action === 'settings:setSite') {
     const url = new URL(message.origin);
-    if (!['http:', 'https:'].includes(url.protocol) || typeof message.enabled !== 'boolean') throw Error('Situs tidak didukung.');
+    if (!['http:', 'https:'].includes(url.protocol) || typeof message.enabled !== 'boolean') throw Error(tr('Situs tidak didukung.', 'Unsupported site.'));
     const pattern = hostPattern(url);
-    if (message.enabled && !await chrome.permissions.contains({origins:[pattern]})) throw Error('Izin situs belum diberikan.');
+    if (message.enabled && !await chrome.permissions.contains({origins:[pattern]})) throw Error(tr('Izin situs belum diberikan.', 'Allow access to this site first.'));
     const { captureExcludedSites = [], captureSitePatterns = [] } = await chrome.storage.local.get(['captureExcludedSites', 'captureSitePatterns']);
     await chrome.storage.local.set({ captureExcludedSites: message.enabled ? captureExcludedSites.filter(site => site !== pattern) : [...new Set([...captureExcludedSites, pattern])],
       captureSitePatterns: message.enabled ? [...new Set([...captureSitePatterns, pattern])] : captureSitePatterns.filter(site => site !== pattern) });

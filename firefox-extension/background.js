@@ -2,12 +2,13 @@
 
 const host = 'com.rdm.native_host';
 const web = ['https://*/*', 'http://*/*'];
+const english = browser.i18n?.getUILanguage().startsWith('en');
 
 async function registerMenus() {
   await browser.menus.removeAll();
-  browser.menus.create({ id: 'video', title: 'Pilih kualitas video di RDM', contexts: ['page', 'frame', 'video', 'image', 'link'], documentUrlPatterns: web });
-  browser.menus.create({ id: 'tab-video', title: 'Pilih kualitas video tab ini di RDM', contexts: ['tab'] });
-  browser.menus.create({ id: 'link', title: 'Simpan tautan di RDM (dijeda)', contexts: ['link'], targetUrlPatterns: web });
+  browser.menus.create({ id: 'video', title: english ? 'Choose video quality in RDM' : 'Pilih kualitas video di RDM', contexts: ['page', 'frame', 'video', 'image', 'link'], documentUrlPatterns: web });
+  browser.menus.create({ id: 'tab-video', title: english ? 'Choose video quality for this tab in RDM' : 'Pilih kualitas video tab ini di RDM', contexts: ['tab'] });
+  browser.menus.create({ id: 'link', title: english ? 'Save link in RDM (paused)' : 'Simpan tautan di RDM (dijeda)', contexts: ['link'], targetUrlPatterns: web });
 }
 
 browser.runtime.onInstalled.addListener(registerMenus);
@@ -40,7 +41,7 @@ async function report(task) {
     title = await task();
     text = 'OK';
   } catch {
-    title = 'Permintaan gagal. Periksa URL, buka RDM dan cek registrasi Firefox.';
+    title = english ? 'Check the URL, open RDM and check Firefox registration.' : 'Permintaan gagal. Periksa URL, buka RDM dan cek registrasi Firefox.';
     text = '!';
   }
   await browser.action.setTitle({ title });
@@ -51,7 +52,7 @@ browser.action.onClicked.addListener(tab => {
   if (tab.incognito) return;
   return report(async () => {
     if ((await send('connect', null))?.connected !== true) throw Error();
-    return 'RDM terhubung. Klik kanan halaman atau tautan untuk mengirim.';
+    return english ? 'Connected to RDM. Right-click a page or link to send it.' : 'RDM terhubung. Klik kanan halaman atau tautan untuk mengirim.';
   });
 });
 
@@ -69,6 +70,7 @@ browser.menus.onClicked.addListener((info, tab) => {
       options: { silentAdd: true, silentStart: true }
     });
     if (ok !== true) throw Error();
+    if (english) return video ? 'Check the video and choose a quality in RDM.' : 'Link saved in RDM as a paused download.';
     return video ? 'Periksa video dan pilih kualitas di RDM.' : 'Tautan disimpan di RDM dalam keadaan dijeda.';
   });
 });

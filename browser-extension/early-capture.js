@@ -1,6 +1,6 @@
 async function openLinkApproval(link, suggestedName, referrer, media = false) {
   const url = new URL(link);
-  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw new Error('URL unduhan tidak didukung. Gunakan HTTP/HTTPS tanpa kredensial.');
+  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw new Error(tr('URL unduhan tidak didukung. Gunakan HTTP/HTTPS tanpa kredensial.', 'Enter an HTTP or HTTPS URL without login details.'));
   let source = '';
   try {
     const value = new URL(referrer);
@@ -48,7 +48,7 @@ async function earlyCaptureMessage(message, sender) {
       const tab = await chrome.tabs.get(message.tabId);
       const requested = new URL(message.origin);
       const current = new URL(tab.url);
-      if (current.protocol !== requested.protocol || current.hostname !== requested.hostname) throw new Error('Situs tab berubah. Buka ulang popup.');
+      if (current.protocol !== requested.protocol || current.hostname !== requested.hostname) throw new Error(tr('Situs tab berubah. Buka ulang popup.', 'The site changed. Reopen the popup.'));
     }
     const result = await captureSettingsMessage({action:'settings:setSite',origin:message.origin,enabled:message.action === 'early:enable'}, sender);
     if (message.action === 'early:enable' && Number.isInteger(message.tabId) && await captureAllowed(message.origin)) {
@@ -67,11 +67,11 @@ async function earlyCaptureMessage(message, sender) {
     if (attachment && (sender.url !== attachmentPopupUrl(token) || sender.tab?.incognito || (sender.frameId !== undefined && sender.frameId !== 0))) {
       throw new Error('Popup persetujuan penangkapan diperlukan.');
     }
-    if (entry && entry.expires <= Date.now()) throw new Error('Persetujuan berakhir. Kembali ke situs sumber.');
+    if (entry && entry.expires <= Date.now()) throw new Error(tr('Persetujuan berakhir. Kembali ke situs sumber.', 'Approval expired. Return to the original site.'));
     if (message.action === 'early:create') {
       if (entry) return { ok: true, phase: entry.phase, item: entry.item };
       const url = new URL(message.url);
-      if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw new Error('URL unduhan tidak didukung.');
+      if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw new Error(tr('URL unduhan tidak didukung.', 'Unsupported download URL.'));
       let name = String(message.name || '').slice(0, 240);
       if (!name && message.serverName !== true) {
         try {
@@ -84,13 +84,13 @@ async function earlyCaptureMessage(message, sender) {
       await chrome.storage.local.set({ [key]: entry });
       await chrome.alarms.create(key, { when: entry.expires });
     }
-    if (!entry) throw new Error('Persetujuan berakhir. Kembali ke situs sumber.');
+    if (!entry) throw new Error(tr('Persetujuan berakhir. Kembali ke situs sumber.', 'Approval expired. Return to the original site.'));
     if (message.action === 'early:get' || message.action === 'early:create') return { ok: true, phase: entry.phase, item: entry.item };
     if (!['early:accept', 'early:chrome', 'early:cancel'].includes(message.action)) throw new Error('Aksi tidak dikenal.');
     if (message.action === 'early:accept') {
-      if (entry.phase !== 'approval') throw new Error('Kiriman pernah diproses. Periksa RDM; jangan kirim ulang.');
+      if (entry.phase !== 'approval') throw new Error(tr('Kiriman pernah diproses. Periksa RDM; jangan kirim ulang.', 'Already processed. Check RDM and do not resend the download.'));
       const policy = ['numbered', 'reject', 'replace'].includes(message.conflictPolicy) ? message.conflictPolicy : 'numbered';
-      if (policy === 'replace' && message.replaceConfirmed !== true) throw new Error('Konfirmasi penghapusan file lama diperlukan.');
+      if (policy === 'replace' && message.replaceConfirmed !== true) throw new Error(tr('Konfirmasi penghapusan file lama diperlukan.', 'Confirm deletion of the existing file.'));
       entry.phase = 'sending';
       await chrome.storage.local.set({ [key]: entry });
       try {
@@ -103,17 +103,17 @@ async function earlyCaptureMessage(message, sender) {
         }
         entry.phase = 'uncertain';
         await chrome.storage.local.set({ [key]: entry });
-        throw new Error('Status kiriman belum pasti. Periksa RDM sebelum melanjutkan di Chrome.');
+        throw new Error(tr('Status kiriman belum pasti. Periksa RDM sebelum melanjutkan di Chrome.', 'Delivery status unknown. Check RDM before continuing in Chrome.'));
       }
       entry.phase = 'accepted';
       await chrome.storage.local.set({ [key]: entry });
       await finishAttachmentCapture(token, 'accepted');
     } else if (entry.phase === 'accepted') {
-      throw new Error('RDM sudah menerima kiriman. Jangan mulai salinan Chrome.');
+      throw new Error(tr('RDM sudah menerima kiriman. Jangan mulai salinan Chrome.', 'RDM accepted the download. Do not start another copy in Chrome.'));
     } else {
-      if (entry.phase === 'closed') throw new Error('Persetujuan sudah ditutup.');
+      if (entry.phase === 'closed') throw new Error(tr('Persetujuan sudah ditutup.', 'The approval window has closed.'));
       if (message.action === 'early:chrome') {
-        if (!await chrome.permissions.contains({ permissions: ['downloads'] })) throw new Error('Izin unduhan Chrome diperlukan.');
+        if (!await chrome.permissions.contains({ permissions: ['downloads'] })) throw new Error(tr('Izin unduhan Chrome diperlukan.', 'Chrome download permission is required.'));
         // Extension-created downloads are excluded by the normal capture listener.
         await chrome.downloads.download({ url: entry.item.url });
       }

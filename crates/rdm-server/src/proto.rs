@@ -20,6 +20,9 @@ pub struct DownloadCredentials {
     pub link: String,
     #[serde(default)]
     pub headers: HashMap<String, String>,
+    /// URL-encoded body when the file answers a submitted form.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub form: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub download_page: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

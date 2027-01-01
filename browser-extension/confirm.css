@@ -7,6 +7,7 @@ h1{font-size:20px;margin-bottom:2px}
 label{display:block;font-weight:700}
 main input:not([type=checkbox]),main select{width:100%;margin-top:5px}
 .lead{margin:0 0 14px}
+#form-warning{margin:0 0 14px;color:var(--danger)}
 .file{padding:14px;background:var(--card);border:1px solid var(--rule);border-radius:10px}
 #size{display:block;margin-bottom:8px;font-size:13px;color:var(--muted)}
 #source{margin:8px 0 0;font-size:13px;overflow-wrap:anywhere}

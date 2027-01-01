@@ -69,6 +69,13 @@ pub(super) async fn run_job(
                     inner.set_status(id, DownloadStatus::Paused).await;
                     break;
                 }
+                if item.form.is_some() {
+                    let _ = inner
+                        .update_item(id, |i| i.last_error = Some(e.to_string()))
+                        .await;
+                    inner.set_status(id, DownloadStatus::Error).await;
+                    break;
+                }
                 if matches!(
                     e,
                     EngineError::UnexpectedHtml | EngineError::UnexpectedHtmlDetail(_)
@@ -125,11 +132,24 @@ async fn run_once(
         return Err(EngineError::Cancelled);
     }
 
-    // 1. Probe (206 semantics).
-    let probe = tokio::select! {
-        biased;
-        _ = token.cancelled() => return Err(EngineError::Cancelled),
-        result = probe::probe(&inner.client, &item.url, &item.headers) => result?,
+    // 1. Probe (206 semantics). A form answers with the file itself, from the start.
+    let (probe, opened) = if let Some(form) = &item.form {
+        let body = form.body.as_deref().ok_or(EngineError::FormMissing)?;
+        reset_parts(inner, id)?;
+        tokio::select! {
+            biased;
+            _ = token.cancelled() => return Err(EngineError::Cancelled),
+            result = probe::submit_form(&inner.client, &item.url, &item.headers, body) => {
+                let (probe, response) = result?;
+                (probe, Some(response))
+            }
+        }
+    } else {
+        tokio::select! {
+            biased;
+            _ = token.cancelled() => return Err(EngineError::Cancelled),
+            result = probe::probe(&inner.client, &item.url, &item.headers) => (result?, None),
+        }
     };
     let resolved = if item.resolve_server_name {
         inner
@@ -201,7 +221,7 @@ async fn run_once(
     }
 
     // 4. Tasks + supervisor.
-    run_parts(inner, &item, id, probe.resume_ranges, token, connections).await
+    run_parts(inner, &item, id, probe.resume_ranges, token, connections, opened).await
 }
 
 /// A fresh single-part layout covering the whole (possibly unknown) size.
@@ -302,6 +322,7 @@ async fn run_parts(
     resume_ranges: bool,
     token: &CancellationToken,
     connections: u32,
+    mut opened: Option<reqwest::Response>,
 ) -> Result<(), EngineError> {
     let threads = connections.max(1) as usize;
     // Splitting produces mid-file ranged requests; only do it when the
@@ -339,7 +360,7 @@ async fn run_parts(
                 id,
                 part_id,
                 part_token.clone(),
-                None,
+                opened.take(),
             ));
         }
 
@@ -624,6 +645,9 @@ async fn open_range(
     end: Option<u64>,
     token: &CancellationToken,
 ) -> Result<reqwest::Response, Attempt> {
+    if item.form.is_some() {
+        return Err(Attempt::Hard(EngineError::FormInterrupted));
+    }
     // Range header only for mid-file positions.
     let mut builder = inner.client.get(&item.url);
     for (k, v) in &item.headers {

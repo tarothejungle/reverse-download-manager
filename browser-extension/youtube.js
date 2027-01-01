@@ -1,6 +1,13 @@
 (() => {
   const api = globalThis.browser || chrome;
   if (api.extension.inIncognitoContext) return;
+  let english = !!globalThis.browser && api.i18n?.getUILanguage().startsWith('en');
+  const tr = (id, en) => english ? en : id;
+  api.storage?.local?.get('language').then(({language}) => {
+    if (language !== 'en') return;
+    english = true;
+    last = undefined; sync();
+  }).catch(() => {});
   const current = () => location.pathname === '/watch' ? new URL(location.href).searchParams.get('v') :
     /^\/shorts\/([\w-]{11})\/?$/.exec(location.pathname)?.[1];
   function primary(formats) {
@@ -58,7 +65,7 @@
       return b;
     }
     let data, busy = false, loaded = 0;
-    const toggle = button(bar, '↓ Unduh dengan RDM', async () => {
+    const toggle = button(bar, tr('↓ Unduh dengan RDM', '↓ Download with RDM'), async () => {
       panel.hidden = !panel.hidden;
       toggle.setAttribute('aria-expanded', String(!panel.hidden));
       if (panel.hidden || busy) return;
@@ -67,7 +74,7 @@
     async function load(full, detail = false) {
       if (busy) return;
       busy = true;
-      panel.textContent = 'Memeriksa format…';
+      panel.textContent = tr('Memeriksa format…', 'Checking formats…');
       try {
         if (full || !data || Date.now() - loaded >= 120000) {
           for (let attempt = 0; attempt < 2; attempt++) {
@@ -87,42 +94,42 @@
         panel.replaceChildren();
         panel.scrollTop = 0;
         const list = detail ? data.choices : primary(data.choices);
-        if (detail) button(panel, 'Kembali ke pilihan utama', () => load(false));
+        if (detail) button(panel, tr('Kembali ke pilihan utama', 'Back to main choices'), () => load(false));
         for (const audio of [false, true]) {
           const choices = list.filter(f => f.audio === audio);
           if (!choices.length) continue;
           const heading = document.createElement('strong');
-          heading.textContent = audio ? 'Audio saja' : 'Video + audio';
+          heading.textContent = audio ? tr('Audio saja', 'Audio only') : 'Video + audio';
           panel.append(heading);
           for (const {id, ext, height, kbps, fps, hdr, codec} of choices) {
-            const quality = audio ? (id === ':mp3' ? 'Kualitas tinggi' : kbps && `${kbps} kbps`) : height && `${height}p`;
+            const quality = audio ? (id === ':mp3' ? tr('Kualitas tinggi', 'High quality') : kbps && `${kbps} kbps`) : height && `${height}p`;
             const label = [quality, !audio && fps && `${fps} fps`, hdr && 'HDR', ext.toUpperCase(), detail && codec, detail && id !== ':mp3' && `ID ${id}`];
             button(panel, label.filter(Boolean).join(' · '), async () => {
               if (busy) return;
               busy = true;
-              panel.textContent = 'Mengirim ke RDM…';
+              panel.textContent = tr('Mengirim ke RDM…', 'Sending to RDM…');
               try {
                 const result = await api.runtime.sendMessage({action:'queueVideo', payload:{video,id,ext,title:data.title}});
                 if (!result?.queued) throw Error();
-                panel.textContent = 'Masuk antrean RDM.';
-              } catch { panel.textContent = 'Periksa antrean RDM sebelum mencoba lagi.'; }
+                panel.textContent = tr('Masuk antrean RDM.', 'Added to the RDM queue.');
+              } catch { panel.textContent = tr('Periksa antrean RDM sebelum mencoba lagi.', 'Check the RDM queue before retrying.'); }
               finally { busy = false; }
             });
           }
         }
-        if (!detail) button(panel, 'Tampilkan semua format', () => load(false, true));
-        if (detail && data.more) button(panel, 'Periksa format lain', () => load(true, true));
+        if (!detail) button(panel, tr('Tampilkan semua format', 'Show all formats'), () => load(false, true));
+        if (detail && data.more) button(panel, tr('Periksa format lain', 'Check other formats'), () => load(true, true));
       } catch (error) {
         if (!active()) return;
-        panel.textContent = error.message === 'navigation' ? 'Halaman video belum sinkron.' :
-          error.message === 'native' ? 'RDM gagal memeriksa format video.' : 'Ekstensi tidak menerima balasan.';
-        button(panel, 'Coba lagi', () => load(full, detail)).focus();
-        if (full && data) button(panel, 'Kembali ke pilihan utama', () => load(false));
+        panel.textContent = error.message === 'navigation' ? tr('Halaman video belum sinkron.', 'Waiting for the video page to update.') :
+          error.message === 'native' ? tr('RDM gagal memeriksa format video.', 'RDM could not check video formats.') : tr('Ekstensi tidak menerima balasan.', 'No response received.');
+        button(panel, tr('Coba lagi', 'Retry'), () => load(full, detail)).focus();
+        if (full && data) button(panel, tr('Kembali ke pilihan utama', 'Back to main choices'), () => load(false));
       }
       finally { busy = false; }
     }
     toggle.setAttribute('aria-expanded', 'false');
-    button(bar, '×', () => { root.host.hidden = true; }).setAttribute('aria-label', 'Sembunyikan RDM');
+    button(bar, '×', () => { root.host.hidden = true; }).setAttribute('aria-label', tr('Sembunyikan RDM', 'Hide RDM'));
     for (const type of ['click','pointerdown','mousedown','dblclick','keydown','keyup','wheel']) {
       root.addEventListener(type, e => {
         e.stopPropagation();

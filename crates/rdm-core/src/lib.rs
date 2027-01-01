@@ -57,6 +57,6 @@ pub mod video_transfer;
 
 pub use engine::{ConflictPolicy, DownloadEngine, EngineEvent, NewDownload, OwnedProgress};
 pub use error::{AddError, EngineError};
-pub use models::{DownloadItem, DownloadKind, DownloadStatus, PartState, SegmentState};
+pub use models::{DownloadItem, DownloadKind, DownloadStatus, FormRequest, PartState, SegmentState};
 pub use queue::{QueueSettings, QueueSnapshot};
 pub use settings::EngineConfig;

@@ -100,8 +100,9 @@ fn only_detected_browsers_with_valid_listings_have_a_store_action() {
     }
     assert!(h.commands.try_recv().is_err());
     let text = painted_text(&h.frame(vec![]));
-    assert!(text.contains("Listing toko produksi belum tersedia"));
-    assert!(text.contains("Tidak terdeteksi: Brave"));
+    assert!(!text.contains("Listing toko produksi"));
+    assert!(text.contains("Terdeteksi: Chrome, Edge, Opera"), "{text}");
+    assert_eq!(text.matches("Folder ekstensi browser").count(), 1);
 }
 
 #[test]

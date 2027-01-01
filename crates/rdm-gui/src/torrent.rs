@@ -1,5 +1,6 @@
 //! Isolated torrent worker. Startup reads records without opening network sessions.
 
+use crate::language::tr;
 use anyhow::{bail, Context, Result};
 use rdm_torrent::{journal, ManagedTorrentHandle, TorrentBackend, TorrentStatsState};
 use rdm_torrent::transfer::TransferPolicy;
@@ -53,15 +54,15 @@ pub enum Status {
 impl Status {
     pub fn label(self) -> &'static str {
         match self {
-            Self::Saved => "Tersimpan, belum terhubung",
-            Self::Initializing => "Memeriksa data",
-            Self::VerifyingOffline => "Memverifikasi offline",
-            Self::OfflineIncomplete => "Data belum lengkap",
-            Self::Paused => "Dijeda",
-            Self::Downloading => "Mengunduh",
+            Self::Saved => tr("Tersimpan, belum terhubung", "Saved, offline"),
+            Self::Initializing => tr("Memeriksa data", "Checking data"),
+            Self::VerifyingOffline => tr("Memverifikasi offline", "Verifying offline"),
+            Self::OfflineIncomplete => tr("Data belum lengkap", "Incomplete"),
+            Self::Paused => tr("Dijeda", "Paused"),
+            Self::Downloading => tr("Mengunduh", "Downloading"),
             Self::Seeding => "Seeding",
-            Self::Completed => "Selesai",
-            Self::Error => "Gagal",
+            Self::Completed => tr("Selesai", "Completed"),
+            Self::Error => tr("Gagal", "Failed"),
         }
     }
 
@@ -178,17 +179,17 @@ impl Job {
     }
 
     fn with_completed_file(&self, relative: &Path, open: impl FnOnce(&Path) -> Result<()>) -> Result<()> {
-        let released = self.released.as_ref().context("File torrent belum selesai diverifikasi dan dilepas")?;
+        let released = self.released.as_ref().context(tr("File torrent belum selesai diverifikasi dan dilepas", "Torrent files are still being verified or released"))?;
         if self.backend.is_some() || self.handle.is_some()
             || !released.completed_files.as_ref().is_some_and(|files| files.iter().any(|path| path == relative))
         {
-            bail!("File torrent belum selesai diverifikasi dan dilepas, atau tidak termasuk pilihan unduhan");
+            bail!(tr("File torrent belum selesai diverifikasi dan dilepas, atau tidak termasuk pilihan unduhan", "File still being verified or released, or outside the download selection"));
         }
         let (checkpoint, _) = current_checkpoint(&self.directory)?;
         checkpoint.with_verified_payload_file(&self.record.folder, relative, |path| {
             if let Some(expected) = released.offline_modified.as_ref().and_then(|files| files.get(relative)) {
                 if std::fs::metadata(path)?.modified()? != *expected {
-                    bail!("File berubah setelah verifikasi offline. Verifikasi ulang sebelum membuka file");
+                    bail!(tr("File berubah setelah verifikasi offline. Verifikasi ulang sebelum membuka file", "File changed after offline verification. Verify it again before opening"));
                 }
             }
             open(path)
@@ -221,7 +222,7 @@ impl Worker {
             };
             runtime.block_on(async move {
                 let mut jobs = Vec::new();
-                if let Err(error) = load_jobs(&root, &mut jobs) { let _ = sender.send(Update::Error(format!("Daftar torrent gagal dibaca: {error}"))); }
+                if let Err(error) = load_jobs(&root, &mut jobs) { let _ = sender.send(Update::Error(tr_format!("Daftar torrent gagal dibaca: {error}", "Could not read the torrent list: {error}"))); }
                 let mut pending = None;
                 let mut exit_prepared = false;
                 let mut tick = tokio::time::interval(Duration::from_millis(400));
@@ -293,7 +294,7 @@ async fn prepare_exit(jobs: &[Job]) -> Result<()> {
     for job in jobs {
         if let (Some(backend), Some(handle)) = (&job.backend, &job.handle) {
             backend.save_checkpoint(handle, &job.directory).await
-                .with_context(|| format!("Checkpoint torrent {} gagal", job.id))?;
+                .with_context(|| tr_format!("Checkpoint torrent {} gagal", "Could not save checkpoint for torrent {}", job.id))?;
         }
     }
     for job in jobs {
@@ -309,7 +310,7 @@ async fn release_completed(jobs: &mut [Job]) {
         let Ok(stats) = backend.stats(handle) else { continue };
         if !stats.finished || !matches!(stats.state, TorrentStatsState::Paused) { continue; }
         if let Err(error) = job.save_and_release().await {
-            job.error = Some(format!("Checkpoint selesai gagal: {error:#}"));
+            job.error = Some(tr_format!("Checkpoint selesai gagal: {error:#}", "Could not save completion checkpoint: {error:#}"));
         }
     }
 }
@@ -338,7 +339,7 @@ fn load_jobs(root: &std::path::Path, jobs: &mut Vec<Job>) -> Result<()> {
             continue;
         };
         if jobs.len() >= 64 {
-            bail!("Batas 64 torrent tercapai")
+            bail!(tr("Batas 64 torrent tercapai", "Limit of 64 torrents reached"))
         }
         let path = entry.path().join("record.json");
         let record = (|| -> Result<Record> {
@@ -348,11 +349,11 @@ fn load_jobs(root: &std::path::Path, jobs: &mut Vec<Job>) -> Result<()> {
                 .take(32769)
                 .read_to_end(&mut bytes)?;
             if bytes.len() > 32768 {
-                bail!("Catatan folder terlalu besar")
+                bail!(tr("Catatan folder terlalu besar", "Folder record too large"))
             }
             let record: Record = serde_json::from_slice(&bytes)?;
             if record.version != 1 || !record.folder.is_absolute() {
-                bail!("Catatan folder tidak valid")
+                bail!(tr("Catatan folder tidak valid", "Invalid folder record"))
             }
             Ok(record)
         })();
@@ -376,10 +377,10 @@ fn load_jobs(root: &std::path::Path, jobs: &mut Vec<Job>) -> Result<()> {
 fn current_checkpoint(directory: &std::path::Path) -> Result<(rdm_torrent::resume::TorrentCheckpoint, rdm_torrent::resume::DisplaySummary)> {
     let (_, checkpoint, rejected) = journal::recover(directory)?;
     if !rejected.is_empty() {
-        bail!("Checkpoint terbaru rusak; pemulihan generasi lama memerlukan pemeriksaan manual");
+        bail!(tr("Checkpoint terbaru rusak; pemulihan generasi lama memerlukan pemeriksaan manual", "Latest checkpoint damaged. Check earlier versions manually before restoring"));
     }
     // Policy-only publication must not turn invalid metainfo or selection into a saved row.
-    let summary = checkpoint.display_summary().context("Metainfo atau seleksi checkpoint tidak valid")?;
+    let summary = checkpoint.display_summary().context(tr("Metainfo atau seleksi checkpoint tidak valid", "Invalid checkpoint metadata or selection"))?;
     Ok((checkpoint, summary))
 }
 
@@ -422,7 +423,7 @@ fn rows(jobs: &[Job]) -> Vec<Row> {
                             } else if stats.finished && !job.policy.seed_after_complete {
                                 "Menyiapkan file selesai".into()
                             } else if stats.finished && stats.live.is_some() {
-                                "Selesai, menunggu Pause".into()
+                                tr("Selesai, menunggu Pause", "Completed, waiting for pause").into()
                             } else { format!("{:?}", stats.state) })
                             .unwrap_or_else(|| status.label().into())
                     }),
@@ -467,7 +468,7 @@ async fn apply(
         Command::Inspect(source, consent) => {
             *pending = None;
             if !consent {
-                bail!("Persetujuan diperlukan sebelum inspeksi torrent")
+                bail!(tr("Persetujuan diperlukan sebelum inspeksi torrent", "Grant permission before checking a torrent"))
             }
             let backend = TorrentBackend::open(root.to_owned(), true).await?;
             let inspection = async {
@@ -502,7 +503,7 @@ async fn apply(
             };
             let result = tokio::select! {
                 biased;
-                _ = stop.cancelled() => Err(anyhow::anyhow!("Inspeksi torrent dibatalkan")),
+                _ = stop.cancelled() => Err(anyhow::anyhow!(tr("Inspeksi torrent dibatalkan", "Torrent check canceled"))),
                 result = inspection => result,
             };
             backend.stop().await;
@@ -515,15 +516,15 @@ async fn apply(
             policy,
         } => {
             if !consent {
-                bail!("Persetujuan jaringan torrent diperlukan")
+                bail!(tr("Persetujuan jaringan torrent diperlukan", "BitTorrent network permission required"))
             }
             policy.validate()?;
             if jobs.len() >= 64 {
-                bail!("Batas 64 torrent tercapai")
+                bail!(tr("Batas 64 torrent tercapai", "Limit of 64 torrents reached"))
             }
             let bytes = pending
                 .as_ref()
-                .context("Periksa sumber torrent terlebih dahulu")?
+                .context(tr("Periksa sumber torrent terlebih dahulu", "Check the torrent source first"))?
                 .clone();
             std::fs::create_dir_all(root)?;
             let maximum = std::fs::read_dir(root)?
@@ -536,7 +537,7 @@ async fn apply(
                 })
                 .max()
                 .unwrap_or(0);
-            let id = maximum.checked_add(1).context("ID torrent habis")?;
+            let id = maximum.checked_add(1).context(tr("ID torrent habis", "No more torrent IDs available"))?;
             let directory = root.join(id.to_string());
             std::fs::create_dir(&directory)?;
             let backend = TorrentBackend::open(folder.clone(), true).await?;
@@ -586,19 +587,19 @@ async fn apply(
         }
         Command::Start(id, consent, peers) => {
             if !consent {
-                bail!("Setujui koneksi peer sebelum melanjutkan")
+                bail!(tr("Setujui koneksi peer sebelum melanjutkan", "Allow peer connections before resuming"))
             }
             rdm_torrent::validate_peers(&peers)?;
             let index = jobs
                 .iter()
                 .position(|job| job.id == id)
-                .context("Torrent tidak ditemukan")?;
+                .context(tr("Torrent tidak ditemukan", "Torrent missing"))?;
             let job = &mut jobs[index];
             if job.backend.is_some() && !peers.is_empty() && peers != job.peers {
                 let backend = job.backend.as_ref().unwrap();
-                let handle = job.handle.as_ref().context("Handle torrent tidak tersedia")?;
+                let handle = job.handle.as_ref().context(tr("Handle torrent tidak tersedia", "Torrent handle unavailable"))?;
                 if !matches!(handle.stats().state, TorrentStatsState::Paused) {
-                    bail!("Torrent harus paused sebelum Start dengan peer baru");
+                    bail!(tr("Torrent harus paused sebelum Start dengan peer baru", "Pause the torrent before starting with new peers"));
                 }
                 // 9.1.0 exposes no peer setter: publish before releasing the retained session.
                 let checkpoint = backend.capture_checkpoint(handle).await?;
@@ -653,14 +654,14 @@ async fn apply(
             let job = jobs
                 .iter_mut()
                 .find(|job| job.id == id)
-                .context("Torrent tidak ditemukan")?;
+                .context(tr("Torrent tidak ditemukan", "Torrent missing"))?;
             job.save_and_release().await
         }
         Command::VerifyOffline(id) => {
-            let index = jobs.iter().position(|job| job.id == id).context("Torrent tidak ditemukan")?;
+            let index = jobs.iter().position(|job| job.id == id).context(tr("Torrent tidak ditemukan", "Torrent missing"))?;
             let job = &mut jobs[index];
             if job.backend.is_some() || job.handle.is_some() {
-                bail!("Pause dan simpan dahulu sebelum memverifikasi offline");
+                bail!(tr("Pause dan simpan dahulu sebelum memverifikasi offline", "Pause and save before verifying offline"));
             }
             job.released = None;
             job.error = None;
@@ -677,7 +678,7 @@ async fn apply(
                 }
                 let (checkpoint, _) = current_checkpoint(&directory)?;
                 checkpoint.verify_offline(&folder, || cancel.is_cancelled())
-            }).await.context("Worker verifikasi offline berhenti")?;
+            }).await.context(tr("Worker verifikasi offline berhenti", "Offline verification stopped"))?;
             let job = &mut jobs[index];
             if !stop.is_cancelled() {
                 match result {
@@ -701,18 +702,18 @@ async fn apply(
             Ok(())
         }
         Command::OpenFile(id, relative) => {
-            let job = jobs.iter().find(|job| job.id == id).context("Torrent tidak ditemukan")?;
+            let job = jobs.iter().find(|job| job.id == id).context(tr("Torrent tidak ditemukan", "Torrent missing"))?;
             job.with_completed_file(&relative, |path| crate::bridge::open_file(path).map_err(anyhow::Error::msg))
         }
         Command::Configure { id, policy, consent } => {
             policy.validate()?;
             if policy.seed_after_complete && !consent {
-                bail!("Setujui koneksi BitTorrent sebelum mengaktifkan seeding");
+                bail!(tr("Setujui koneksi BitTorrent sebelum mengaktifkan seeding", "Allow BitTorrent connections before enabling seeding"));
             }
-            let job = jobs.iter_mut().find(|job| job.id == id).context("Torrent tidak ditemukan")?;
+            let job = jobs.iter_mut().find(|job| job.id == id).context(tr("Torrent tidak ditemukan", "Torrent missing"))?;
             let checkpoint = if let (Some(backend), Some(handle)) = (&job.backend, &job.handle) {
                 if !matches!(handle.stats().state, TorrentStatsState::Paused) {
-                    bail!("Pause dan simpan terlebih dahulu sebelum mengubah pengaturan torrent");
+                    bail!(tr("Pause dan simpan terlebih dahulu sebelum mengubah pengaturan torrent", "Pause and save before changing torrent settings"));
                 }
                 backend.capture_checkpoint(handle).await?
             } else {

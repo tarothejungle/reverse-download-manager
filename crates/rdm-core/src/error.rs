@@ -41,6 +41,10 @@ pub enum EngineError {
     ProbeTransport(String),
     #[error("Pemeriksaan file gagal (HTTP {0})")]
     ProbeFailed(u16),
+    #[error("Koneksi terputus. Formulir tidak dikirim ulang otomatis; ulangi unduhan dari halaman aslinya.")]
+    FormInterrupted,
+    #[error("Isi formulir tidak disimpan setelah RDM ditutup. Ulangi unduhan dari halaman aslinya.")]
+    FormMissing,
     #[error("server rejected request with status {0}")]
     BadStatus(u16),
     #[error("server stopped supporting range requests mid-download")]

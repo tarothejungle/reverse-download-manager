@@ -7,6 +7,8 @@
 
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+#[macro_use]
+mod language;
 mod app;
 mod bridge;
 mod browser;
@@ -45,6 +47,8 @@ fn run(config_dir: PathBuf) -> i32 {
 
     #[cfg(windows)]
     std::thread::spawn(browser::repair_after_move);
+
+    language::load(&config_dir);
 
     let engine = match DownloadEngine::new(
         config_dir.join("download_db"),

@@ -1,3 +1,4 @@
+use crate::language::tr;
 use eframe::egui;
 use tray_icon::menu::{Menu, MenuEvent, MenuItem};
 use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
@@ -25,16 +26,24 @@ pub(crate) enum Action {
 
 pub(crate) struct Tray {
     _icon: TrayIcon,
+    items: [MenuItem; 4],
     events: std::sync::mpsc::Receiver<Action>,
 }
 
 impl Tray {
+    fn labels() -> [&'static str; 4] {
+        [tr("Buka RDM", "Open RDM"), tr("Jeda antrean", "Pause queue"), tr("Lanjutkan antrean", "Resume queue"), tr("Keluar", "Exit")]
+    }
+
+    pub(crate) fn refresh_language(&self) {
+        for (item, label) in self.items.iter().zip(Self::labels()) {
+            item.set_text(label);
+        }
+    }
+
     pub(crate) fn new(ctx: &egui::Context) -> Result<Self, String> {
         let menu = Menu::new();
-        let open = MenuItem::new("Buka RDM", true, None);
-        let pause = MenuItem::new("Jeda antrean", true, None);
-        let resume = MenuItem::new("Lanjutkan antrean", true, None);
-        let exit = MenuItem::new("Keluar", true, None);
+        let [open, pause, resume, exit] = Self::labels().map(|label| MenuItem::new(label, true, None));
         menu.append_items(&[&open, &pause, &resume, &exit])
             .map_err(|error| error.to_string())?;
         let icon = Icon::from_rgba(
@@ -82,7 +91,7 @@ impl Tray {
                 wake.request_repaint();
             }
         }));
-        Ok(Self { _icon: icon, events })
+        Ok(Self { _icon: icon, items: [open, pause, resume, exit], events })
     }
 
     pub(crate) fn actions(&self) -> Vec<Action> {
